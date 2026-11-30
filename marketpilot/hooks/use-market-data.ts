@@ -363,6 +363,7 @@ export function useMarketData() {
     chartCandles,
     chartLoading,
     contracts,
+    request,
     error,
     setError,
     tickSerial,

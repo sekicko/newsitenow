@@ -31,10 +31,12 @@ import {
   getMarketPilotTickDigit,
   parseContractDuration,
   precisionFromPip,
+  normalizeContracts,
   type AvailableContract,
   type MarketTick,
   type PracticeKind,
 } from '@/lib/market-data';
+import { scoreMarketSignal } from '@/lib/market-scanner';
 import { getSimulatedContractPayout, type PracticeTrade } from '@/lib/practice';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { User } from '@supabase/supabase-js';
@@ -101,6 +103,22 @@ type DigitExitHighlight = {
   symbol: string;
   digit: number;
   outcome: 'win' | 'loss';
+};
+type AiMarketSignal = {
+  symbol: string;
+  name: string;
+  contractType: string;
+  digit: number;
+  percentage: number;
+  samples: number;
+};
+type AiScanRow = {
+  symbol: string;
+  name: string;
+  status: 'waiting' | 'scanning' | 'complete' | 'unavailable';
+  percentage: number | null;
+  samples: number;
+  detail: string;
 };
 
 type CashierTransaction = {
@@ -417,6 +435,12 @@ export function MarketPilotDashboard() {
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiContractType, setAiContractType] = useState('DIGITOVER');
   const [aiPredictionDigit, setAiPredictionDigit] = useState('3');
+  const [aiScanRunning, setAiScanRunning] = useState(false);
+  const [aiScanProgress, setAiScanProgress] = useState(0);
+  const [aiScanRows, setAiScanRows] = useState<AiScanRow[]>([]);
+  const [aiSignal, setAiSignal] = useState<AiMarketSignal | null>(null);
+  const [aiScanMessage, setAiScanMessage] = useState('');
+  const [loadedSignalMessage, setLoadedSignalMessage] = useState('');
   const [aiStake, setAiStake] = useState('1');
   const [aiTakeProfit, setAiTakeProfit] = useState('5');
   const [aiStopLoss, setAiStopLoss] = useState('5');
@@ -434,6 +458,8 @@ export function MarketPilotDashboard() {
   const tradeCounter = useRef(0);
   const openingTradeRef = useRef(false);
   const aiTradeSessionRef = useRef<AiTradeSession | null>(null);
+  const aiScanIdRef = useRef(0);
+  const recentSignalSymbolsRef = useRef<string[]>([]);
   const tradeNotificationTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const notifiedTradeIdsRef = useRef(new Set<string>());
   const settlingTradeIdsRef = useRef(new Set<string>());
@@ -448,7 +474,13 @@ export function MarketPilotDashboard() {
     setDigitExitHighlight(null);
   }, []);
   const changeActiveWallet = useCallback((wallet: WalletAccount) => {
+    aiScanIdRef.current += 1;
+    setAiScanRunning(false);
     setActiveWallet(wallet);
+    setAiSignal(null);
+    setAiScanRows([]);
+    setAiScanProgress(0);
+    setAiScanMessage('');
     setTradeActionError('');
     setCashierError('');
     setCashierMessage('');
@@ -617,10 +649,12 @@ export function MarketPilotDashboard() {
   const aiStopLossValue = Number(aiStopLoss);
   const aiMultiplierValue = Number(aiMultiplier);
   const aiHasDigitBarrier = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(aiContractType);
+  const aiDigitMinimum = aiContractType === 'DIGITOVER' ? 1 : aiContractType === 'DIGITUNDER' ? 6 : 0;
+  const aiDigitMaximum = aiContractType === 'DIGITOVER' ? 3 : aiContractType === 'DIGITUNDER' ? 8 : 9;
   const aiDigitIsValid = aiPredictionDigit.trim() !== '' &&
     Number.isInteger(aiDigitValue) &&
-    aiDigitValue >= (aiContractType === 'DIGITUNDER' ? 1 : 0) &&
-    aiDigitValue <= (aiContractType === 'DIGITOVER' ? 8 : 9);
+    aiDigitValue >= aiDigitMinimum &&
+    aiDigitValue <= aiDigitMaximum;
   const aiStakeIsValid = aiStake.trim() !== '' &&
     Number.isFinite(aiStakeValue) &&
     aiStakeValue >= 0.35 &&
@@ -768,6 +802,12 @@ export function MarketPilotDashboard() {
 
   useEffect(() => {
     let active = true;
+    aiScanIdRef.current += 1;
+    setAiScanRunning(false);
+    setAiSignal(null);
+    setAiScanRows([]);
+    setAiScanProgress(0);
+    setAiScanMessage('');
     clearDigitExitHighlight();
     setActiveWallet('real');
     setWalletBalances(null);
@@ -1806,6 +1846,179 @@ export function MarketPilotDashboard() {
     setAiPanelOpen(true);
   };
 
+  const scanVolatilityMarkets = async () => {
+    if (aiScanRunning) return;
+    if (market.connectionState !== 'connected') {
+      setAiScanMessage('Connect to live market data before scanning.');
+      return;
+    }
+    if (!aiDigitIsValid) {
+      setAiScanMessage(`Choose a valid prediction digit from ${aiDigitMinimum} to ${aiDigitMaximum}.`);
+      return;
+    }
+
+    const scanId = ++aiScanIdRef.current;
+    const scanType = aiContractType;
+    const scanDigit = aiDigitValue;
+    const scanAccount = activeWallet;
+    const scanTicks = market.tickEvents;
+    const scanSymbols = VOLATILITY_SYMBOLS.flatMap(({ symbol }) => {
+      const activeSymbol = market.symbols.find((item) => item.symbol === symbol);
+      return activeSymbol ? [activeSymbol] : [];
+    });
+    if (!scanSymbols.length) {
+      setAiScanRows([]);
+      setAiScanMessage('No active volatility markets are available to scan.');
+      return;
+    }
+    const initialRows: AiScanRow[] = scanSymbols.map((symbol) => ({
+      symbol: symbol.symbol,
+      name: symbol.name,
+      status: 'waiting',
+      percentage: null,
+      samples: 0,
+      detail: 'Waiting to scan',
+    }));
+
+    setAiScanRunning(true);
+    setAiScanProgress(0);
+    setAiScanRows(initialRows);
+    setAiSignal(null);
+    setAiScanMessage('');
+    let completed = 0;
+    const candidates: AiMarketSignal[] = [];
+
+    try {
+      for (const [index, symbol] of scanSymbols.entries()) {
+        if (aiScanIdRef.current !== scanId) return;
+
+        const updateRow = (row: AiScanRow) => {
+          setAiScanRows((current) => current.map((item) => (
+            item.symbol === row.symbol ? row : item
+          )));
+        };
+        updateRow({
+          ...initialRows[index],
+          status: 'scanning',
+          detail: 'Checking contract and recent ticks',
+        });
+
+        let row: AiScanRow;
+        if (!symbol.exchangeOpen || symbol.suspended) {
+          row = {
+            ...initialRows[index],
+            status: 'unavailable',
+            detail: symbol.suspended ? 'Trading suspended' : 'Market closed',
+          };
+        } else {
+          try {
+            const response = await market.request({ contracts_for: symbol.symbol });
+            const availableContracts = normalizeContracts(response.contracts_for);
+            if (!availableContracts.some((contract) => contract.contract_type === scanType)) {
+              row = {
+                ...initialRows[index],
+                status: 'unavailable',
+                detail: `${CONTRACT_LABELS[scanType]} is not offered`,
+              };
+            } else {
+              const ticks = scanTicks
+                .filter((event) => event.tick.symbol === symbol.symbol)
+                .slice(-100)
+                .map((event) => event.tick);
+              const score = scoreMarketSignal(ticks, scanType, scanDigit, scanAccount);
+              if (!score || score.samples < 20) {
+                row = {
+                  ...initialRows[index],
+                  status: 'complete',
+                  samples: score?.samples ?? 0,
+                  detail: `Need 20 recent ticks (${score?.samples ?? 0}/20)`,
+                };
+              } else {
+                const percentage = Math.max(0, Math.min(100, score.percentage));
+                row = {
+                  ...initialRows[index],
+                  status: 'complete',
+                  percentage,
+                  samples: score.samples,
+                  detail: `${score.samples} recent observations`,
+                };
+                candidates.push({
+                  symbol: symbol.symbol,
+                  name: symbol.name,
+                  contractType: scanType,
+                  digit: scanDigit,
+                  percentage,
+                  samples: score.samples,
+                });
+              }
+            }
+          } catch (error) {
+            row = {
+              ...initialRows[index],
+              status: 'unavailable',
+              detail: error instanceof Error ? error.message : 'Market scan failed',
+            };
+          }
+        }
+
+        if (aiScanIdRef.current !== scanId) return;
+        updateRow(row);
+        completed += 1;
+        setAiScanProgress(Math.round((completed / scanSymbols.length) * 100));
+      }
+
+      if (aiScanIdRef.current !== scanId) return;
+      if (!candidates.length) {
+        setAiScanMessage('No recommendation yet. Wait for more live ticks and scan again.');
+        return;
+      }
+
+      const recentSymbols = recentSignalSymbolsRef.current;
+      const unRepeatedCandidates = candidates.filter((candidate) => !recentSymbols.includes(candidate.symbol));
+      const rankedCandidates = [...(unRepeatedCandidates.length ? unRepeatedCandidates : candidates)]
+        .sort((left, right) => right.percentage - left.percentage);
+      const recommendation = rankedCandidates[0];
+      recentSignalSymbolsRef.current = [
+        recommendation.symbol,
+        ...recentSymbols.filter((symbol) => symbol !== recommendation.symbol),
+      ].slice(0, Math.min(3, candidates.length - 1));
+      setAiSignal(recommendation);
+      setAiScanMessage('Ranked by recent historical hit rate, not a prediction of future results.');
+    } finally {
+      if (aiScanIdRef.current === scanId) setAiScanRunning(false);
+    }
+  };
+
+  const loadAiSignal = () => {
+    if (!aiSignal) return;
+    const choice = aiContractChoices.find((item) => item.type === aiSignal.contractType);
+    if (!choice) {
+      setAiScanMessage('The recommended contract is no longer available.');
+      return;
+    }
+    const minDuration = choice.kind === 'rise-fall' ? 10 : 1;
+    const maxDuration = choice.kind === 'rise-fall' ? 30 : 15;
+    const currentDuration = Number(duration);
+    const loadedDuration = Number.isInteger(currentDuration) &&
+      currentDuration >= minDuration &&
+      currentDuration <= maxDuration
+      ? currentDuration
+      : minDuration;
+    market.setSelectedSymbol(aiSignal.symbol);
+    setKind(choice.kind);
+    setContractType(aiSignal.contractType);
+    setAiContractType(aiSignal.contractType);
+    setAiPredictionDigit(String(aiSignal.digit));
+    setDigit(String(aiSignal.digit));
+    setDuration(String(loadedDuration));
+    setStake(aiStake);
+    setAiPanelOpen(false);
+    setLoadedSignalMessage(
+      `Loaded ${aiSignal.name} · ${CONTRACT_LABELS[aiSignal.contractType]}${['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(aiSignal.contractType) ? ` ${aiSignal.digit}` : ''}. Review the ticket and place the trade when ready.`,
+    );
+    setTradeActionError('');
+  };
+
   useEffect(() => {
     const session = aiTradeSessionRef.current;
     if (
@@ -1972,10 +2185,10 @@ export function MarketPilotDashboard() {
   const renderContractActions = (placement: 'inline' | 'floating') => (
     <div className={`contract-controls contract-controls--${placement}`}>
       {aiPanelOpen || aiTradeSession ? (
-        <section className="ai-trader-panel" aria-label="AI auto trading settings">
+        <section className="ai-trader-panel" aria-label="AI market scanner and auto trading">
           <div className="ai-trader-panel-heading">
             <div>
-              <strong>AI Auto Trader</strong>
+              <strong>AI Market Scanner</strong>
               <span>{market.selectedSymbol} · {activeWallet === 'real' ? 'Real' : 'Starter'} wallet</span>
             </div>
             {!aiTradeSession && (
@@ -1986,7 +2199,7 @@ export function MarketPilotDashboard() {
                   setAiPanelOpen(false);
                   setAiTradeMessage('');
                 }}
-                aria-label="Close AI auto trading"
+                aria-label="Close AI market scanner"
               >
                 <X size={15} aria-hidden="true" />
               </button>
@@ -2034,12 +2247,24 @@ export function MarketPilotDashboard() {
                   type="button"
                   aria-pressed={aiContractType === choice.type}
                   className={`ai-contract-choice${aiContractType === choice.type ? ' is-selected' : ''}`}
-                  disabled={!supported || !!aiTradeSession}
+                  disabled={!supported || !!aiTradeSession || aiScanRunning}
                   title={supported ? choice.label : `${choice.label} is unavailable for this market`}
                   onClick={() => {
                     setAiContractType(choice.type);
                     setKind(choice.kind);
                     setContractType(choice.type);
+                    setAiSignal(null);
+                    setAiScanRows([]);
+                    setAiScanProgress(0);
+                    setAiScanMessage('');
+                    setAiPredictionDigit((current) => {
+                      const minimum = choice.type === 'DIGITOVER' ? 1 : choice.type === 'DIGITUNDER' ? 6 : 0;
+                      const maximum = choice.type === 'DIGITOVER' ? 3 : choice.type === 'DIGITUNDER' ? 8 : 9;
+                      const value = Number(current);
+                      return Number.isInteger(value) && value >= minimum && value <= maximum
+                        ? current
+                        : String(minimum);
+                    });
                     setAiTradeMessage('');
                   }}
                 >
@@ -2050,18 +2275,113 @@ export function MarketPilotDashboard() {
           </div>
           {aiHasDigitBarrier && (
             <label className="ai-trader-field">
-              <span>Prediction digit (0–9)</span>
+              <span>
+                Prediction digit ({aiContractType === 'DIGITOVER'
+                  ? '1–3'
+                  : aiContractType === 'DIGITUNDER'
+                    ? '6–8'
+                    : '0–9'})
+              </span>
               <input
                 type="number"
-                min={aiContractType === 'DIGITUNDER' ? 1 : 0}
-                max={aiContractType === 'DIGITOVER' ? 8 : 9}
+                min={aiDigitMinimum}
+                max={aiDigitMaximum}
                 step="1"
                 value={aiPredictionDigit}
-                disabled={!!aiTradeSession}
-                onChange={(event) => setAiPredictionDigit(event.target.value)}
+                disabled={!!aiTradeSession || aiScanRunning}
+                onChange={(event) => {
+                  setAiPredictionDigit(event.target.value);
+                  setAiSignal(null);
+                  setAiScanRows([]);
+                  setAiScanProgress(0);
+                  setAiScanMessage('');
+                }}
               />
             </label>
           )}
+          <section className="ai-scanner" aria-label="Volatility market scan results">
+            <p className="ai-trader-description">
+              Scan all open volatility indices for the selected contract. Scores are recent historical outcomes, not future odds; recommendations rotate between markets when alternatives are available.
+            </p>
+            <button
+              type="button"
+              className="ai-trader-start"
+              onClick={() => void scanVolatilityMarkets()}
+              disabled={aiScanRunning || !!aiTradeSession || !aiDigitIsValid || market.connectionState !== 'connected'}
+            >
+              {aiScanRunning ? 'Scanning…' : 'Scan'}
+            </button>
+            {aiScanRows.length > 0 && (
+              <>
+                <div
+                  className="ai-scan-progress"
+                  role="progressbar"
+                  aria-label="Volatility markets scanned"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={aiScanProgress}
+                >
+                  <span style={{ width: `${aiScanProgress}%` }} />
+                </div>
+                <p className="ai-scan-progress-label">
+                  {aiScanRunning ? 'Scanning' : 'Scanned'} {aiScanProgress}% of {aiScanRows.length} supported markets
+                </p>
+                <div className="ai-scan-results" role="list" aria-label="Market historical hit rates">
+                  {aiScanRows.map((row) => (
+                    <div className="ai-scan-row" key={row.symbol} role="listitem">
+                      <span className="ai-scan-market">
+                        <strong>{row.name}</strong>
+                        <small>{row.detail}</small>
+                      </span>
+                      {row.percentage === null ? (
+                        <span className="ai-scan-waiting">
+                          {row.status === 'scanning' ? 'Scanning…' : '—'}
+                        </span>
+                      ) : (
+                        <span className="ai-scan-score">
+                          <span>{row.percentage.toFixed(1)}% · {row.samples}</span>
+                          <span
+                            className="ai-scan-score-bar"
+                            role="progressbar"
+                            aria-label={`${row.name} recent historical hit rate`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={Math.round(row.percentage)}
+                          >
+                            <span style={{ width: `${row.percentage}%` }} />
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {aiSignal && (
+              <div className="ai-signal-recommendation" role="status">
+                <div>
+                  <strong>Recommended: {aiSignal.name}</strong>
+                  <span>
+                    {CONTRACT_LABELS[aiSignal.contractType]}
+                    {['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(aiSignal.contractType)
+                      ? ` ${aiSignal.digit}`
+                      : ''}
+                    {' · '}{aiSignal.percentage.toFixed(1)}% historical hit rate
+                    {' · '}{aiSignal.samples} observations
+                  </span>
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              className="ai-trader-start"
+              onClick={loadAiSignal}
+              disabled={!aiSignal || !!aiTradeSession}
+            >
+              Load Signal
+            </button>
+            {aiScanMessage && <p className="ai-trader-message" role="status">{aiScanMessage}</p>}
+          </section>
           <div className="ai-trader-fields">
             <label className="ai-trader-field">
               <span>Stake ($)</span>
@@ -2116,6 +2436,9 @@ export function MarketPilotDashboard() {
           {!aiTradeSession && !aiTradeIsReady && aiTradeUnavailableReason && (
             <p className="ai-trader-message" role="status">{aiTradeUnavailableReason}</p>
           )}
+          <p className="ai-trader-description">
+            Auto trading submits repeated trades using these settings. Loading a signal only updates the ticket; use a purchase button to place a single trade.
+          </p>
           {aiTradeSession && (
             <div className="ai-trader-status" role="status">
               <span>{aiTradeSession.pending
@@ -2141,7 +2464,7 @@ export function MarketPilotDashboard() {
               onClick={startAiTrading}
               disabled={!aiTradeIsReady}
             >
-              Scan And Trade
+              Start Auto Trading
             </button>
           )}
         </section>
@@ -2205,9 +2528,9 @@ export function MarketPilotDashboard() {
               setAiPanelOpen(true);
               setAiTradeMessage('');
             }}
-            aria-label="Open AI auto trading"
+            aria-label="Open AI market scanner"
           >
-            AI
+            <Activity size={20} aria-hidden="true" />
           </button>
         </>
       )}
@@ -3092,6 +3415,9 @@ export function MarketPilotDashboard() {
               </div>
 
               {renderContractActions('inline')}
+              {loadedSignalMessage && (
+                <p className="ai-signal-loaded-note" role="status">{loadedSignalMessage}</p>
+              )}
               {tradeActionError && <p className="trade-action-error" role="status">{tradeActionError}</p>}
               {trades.some((trade) => trade.accountType === activeWallet && trade.status === 'Open' && trade.symbol === market.selectedSymbol) && (
                 <div className="open-trade-note">

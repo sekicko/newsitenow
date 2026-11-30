@@ -552,6 +552,24 @@ select option { color: var(--text); background: var(--surface); }
 }
 .ai-contract-choice.is-selected { color: #fff; border-color: #8054dd; background: rgba(128, 84, 221, .24); }
 .ai-contract-choice:disabled { opacity: .48; cursor: not-allowed; }
+.ai-scanner { display: grid; gap: 7px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); }
+.ai-scan-progress { height: 3px; overflow: hidden; border-radius: 99px; background: var(--border); }
+.ai-scan-progress > span { display: block; height: 100%; background: #8a63e6; transition: width .18s ease; }
+.ai-scan-progress-label { margin: 0; color: var(--text-muted); font-size: 8px; font-variant-numeric: tabular-nums; }
+.ai-scan-results { display: grid; max-height: 180px; gap: 5px; overflow-y: auto; }
+.ai-scan-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: center; gap: 8px; min-width: 0; }
+.ai-scan-market { display: grid; min-width: 0; gap: 2px; }
+.ai-scan-market strong { overflow: hidden; color: var(--text-secondary); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.ai-scan-market small, .ai-scan-waiting { color: var(--text-muted); font-size: 7px; }
+.ai-scan-waiting { text-align: right; }
+.ai-scan-score { display: grid; gap: 3px; color: var(--text-secondary); font-size: 8px; font-variant-numeric: tabular-nums; text-align: right; }
+.ai-scan-score-bar { display: block; height: 3px; overflow: hidden; border-radius: 99px; background: var(--border); }
+.ai-scan-score-bar > span { display: block; height: 100%; background: #33b784; }
+.ai-signal-recommendation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px; border: 1px solid rgba(51, 183, 132, .4); border-radius: 7px; background: rgba(51, 183, 132, .08); }
+.ai-signal-recommendation > div { display: grid; gap: 3px; }
+.ai-signal-recommendation strong { font-size: 9px; }
+.ai-signal-recommendation span { color: var(--text-secondary); font-size: 8px; }
+.ai-signal-loaded-note { grid-column: 1 / -1; margin: 0; color: var(--green, #08784f); font-size: 9px; line-height: 1.45; }
 .ai-trader-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ai-trader-field { display: grid; min-width: 0; gap: 5px; color: var(--text-secondary); font-size: 9px; font-weight: 700; }
 .ai-trader-field input {
