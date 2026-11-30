@@ -1816,14 +1816,74 @@ export function MarketPilotDashboard() {
     }
   };
 
-  const startAiTrading = () => {
-    if (!aiTradeIsReady || aiPayout === null || !market.selectedSymbol) return;
+  const startAiTrading = (signal?: AiMarketSignal) => {
+    const symbol = signal?.symbol ?? market.selectedSymbol;
+    const contractType = signal?.contractType ?? aiContractType;
+    const barrier = signal
+      ? ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(signal.contractType)
+        ? signal.digit
+        : null
+      : aiHasDigitBarrier
+        ? aiDigitValue
+        : null;
+    const selectedChoice = aiContractChoices.find((choice) => choice.type === contractType);
+    const targetMarket = market.symbols.find((item) => item.symbol === symbol);
+    const targetTick = [...market.liveTicks].reverse().find((tick) => tick.symbol === symbol);
+    const contractIsAvailable = signal
+      ? aiScanRows.some((row) => row.symbol === signal.symbol && row.status === 'complete' && row.percentage !== null)
+      : aiContractIsSupported;
+    const payout = getSimulatedContractPayout(contractType, barrier, aiStakeValue);
+    const unavailableReason = !authUser
+      ? 'Sign in to start auto trading.'
+      : !walletBalances || walletLoading || walletError
+        ? walletError || 'Wallet balances are not ready.'
+        : market.connectionState !== 'connected' || !targetTick
+          ? 'Waiting for a live tick on the recommended market.'
+          : !targetMarket?.exchangeOpen || targetMarket.suspended
+            ? 'The recommended market is closed or suspended.'
+            : !contractIsAvailable
+              ? 'The recommended contract is no longer available.'
+              : !aiRiskLimitsAreValid
+                ? 'Check the stake, take-profit, stop-loss, and multiplier settings.'
+                : payout === null
+                  ? 'A payout is unavailable for these settings.'
+                  : aiStakeValue > walletBalances[activeWallet]
+                    ? 'The selected wallet does not have enough balance for the base stake.'
+                    : openingTrade
+                      ? 'Another trade is being submitted.'
+                      : '';
+    if (unavailableReason) {
+      setAiTradeMessage(unavailableReason);
+      return;
+    }
+
+    if (signal && selectedChoice) {
+      const minDuration = selectedChoice.kind === 'rise-fall' ? 10 : 1;
+      const maxDuration = selectedChoice.kind === 'rise-fall' ? 30 : 15;
+      const currentDuration = Number(duration);
+      const loadedDuration = Number.isInteger(currentDuration) &&
+        currentDuration >= minDuration &&
+        currentDuration <= maxDuration
+        ? currentDuration
+        : minDuration;
+      market.setSelectedSymbol(signal.symbol);
+      setKind(selectedChoice.kind);
+      setContractType(signal.contractType);
+      setAiContractType(signal.contractType);
+      setAiPredictionDigit(String(signal.digit));
+      setDigit(String(signal.digit));
+      setDuration(String(loadedDuration));
+      setStake(aiStake);
+      setLoadedSignalMessage('');
+    }
+
+    if (!symbol || !selectedChoice || !targetTick || payout === null) return;
     const session: AiTradeSession = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       accountType: activeWallet,
-      symbol: market.selectedSymbol,
-      contractType: aiContractType,
-      barrier: aiHasDigitBarrier ? aiDigitValue : null,
+      symbol,
+      contractType,
+      barrier,
       baseStake: aiStakeValue,
       currentStake: aiStakeValue,
       takeProfit: aiTakeProfitValue,
@@ -1831,17 +1891,16 @@ export function MarketPilotDashboard() {
       multiplier: aiMultiplierValue,
       realizedProfit: 0,
       lastTradeId: null,
-      lastTickSerial: market.getCurrentTickSerial(),
+      lastTickSerial: market.getTickSerial(targetTick),
       pending: false,
     };
-    const selectedChoice = aiContractChoices.find((choice) => choice.type === aiContractType);
-    if (selectedChoice) setKind(selectedChoice.kind);
-    setContractType(aiContractType);
-    setDigit(String(aiDigitValue));
-    setDuration(String(aiTradeDuration));
+    setAiContractType(contractType);
+    setContractType(contractType);
+    setDigit(String(signal?.digit ?? aiDigitValue));
+    setDuration(String(contractType === 'CALL' || contractType === 'PUT' ? 10 : 1));
     aiTradeSessionRef.current = session;
     setAiTradeSession(session);
-    setAiTradeMessage('');
+    setAiTradeMessage('Auto trading started. The first trade will open on the next live tick.');
     setAiLimitNotification(null);
     setAiPanelOpen(true);
   };
@@ -1989,36 +2048,6 @@ export function MarketPilotDashboard() {
     }
   };
 
-  const loadAiSignal = () => {
-    if (!aiSignal) return;
-    const choice = aiContractChoices.find((item) => item.type === aiSignal.contractType);
-    if (!choice) {
-      setAiScanMessage('The recommended contract is no longer available.');
-      return;
-    }
-    const minDuration = choice.kind === 'rise-fall' ? 10 : 1;
-    const maxDuration = choice.kind === 'rise-fall' ? 30 : 15;
-    const currentDuration = Number(duration);
-    const loadedDuration = Number.isInteger(currentDuration) &&
-      currentDuration >= minDuration &&
-      currentDuration <= maxDuration
-      ? currentDuration
-      : minDuration;
-    market.setSelectedSymbol(aiSignal.symbol);
-    setKind(choice.kind);
-    setContractType(aiSignal.contractType);
-    setAiContractType(aiSignal.contractType);
-    setAiPredictionDigit(String(aiSignal.digit));
-    setDigit(String(aiSignal.digit));
-    setDuration(String(loadedDuration));
-    setStake(aiStake);
-    setAiPanelOpen(false);
-    setLoadedSignalMessage(
-      `Loaded ${aiSignal.name} · ${CONTRACT_LABELS[aiSignal.contractType]}${['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(aiSignal.contractType) ? ` ${aiSignal.digit}` : ''}. Review the ticket and place the trade when ready.`,
-    );
-    setTradeActionError('');
-  };
-
   useEffect(() => {
     const session = aiTradeSessionRef.current;
     if (
@@ -2039,6 +2068,7 @@ export function MarketPilotDashboard() {
       stopAiTrading('Auto trading stopped because the selected market is closed.');
       return;
     }
+    if (!tickContracts.some((contract) => contract.contract_type === session.contractType)) return;
 
     const nextTick = [...market.tickEvents].reverse().find(({ serial, tick }) => (
       serial > session.lastTickSerial && tick.symbol === session.symbol
@@ -2088,6 +2118,7 @@ export function MarketPilotDashboard() {
     market.selectedSymbol,
     market.tickEvents,
     marketOpen,
+    tickContracts,
     startPractice,
     stopAiTrading,
   ]);
@@ -2324,37 +2355,10 @@ export function MarketPilotDashboard() {
                   <span style={{ width: `${aiScanProgress}%` }} />
                 </div>
                 <p className="ai-scan-progress-label">
-                  {aiScanRunning ? 'Scanning' : 'Scanned'} {aiScanProgress}% of {aiScanRows.length} supported markets
+                  {aiScanRunning
+                    ? `Scanning ${aiScanRows.find((row) => row.status === 'scanning')?.name ?? 'volatility markets'} · ${aiScanProgress}%`
+                    : `Scan complete · ${aiScanProgress}%`}
                 </p>
-                <div className="ai-scan-results" role="list" aria-label="Market historical hit rates">
-                  {aiScanRows.map((row) => (
-                    <div className="ai-scan-row" key={row.symbol} role="listitem">
-                      <span className="ai-scan-market">
-                        <strong>{row.name}</strong>
-                        <small>{row.detail}</small>
-                      </span>
-                      {row.percentage === null ? (
-                        <span className="ai-scan-waiting">
-                          {row.status === 'scanning' ? 'Scanning…' : '—'}
-                        </span>
-                      ) : (
-                        <span className="ai-scan-score">
-                          <span>{row.percentage.toFixed(1)}% · {row.samples}</span>
-                          <span
-                            className="ai-scan-score-bar"
-                            role="progressbar"
-                            aria-label={`${row.name} recent historical hit rate`}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={Math.round(row.percentage)}
-                          >
-                            <span style={{ width: `${row.percentage}%` }} />
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
               </>
             )}
             {aiSignal && (
@@ -2375,10 +2379,13 @@ export function MarketPilotDashboard() {
             <button
               type="button"
               className="ai-trader-start"
-              onClick={loadAiSignal}
+              onClick={() => {
+                if (!aiSignal) return;
+                startAiTrading(aiSignal);
+              }}
               disabled={!aiSignal || !!aiTradeSession}
             >
-              Load Signal
+              Load and Trade
             </button>
             {aiScanMessage && <p className="ai-trader-message" role="status">{aiScanMessage}</p>}
           </section>
@@ -2437,7 +2444,7 @@ export function MarketPilotDashboard() {
             <p className="ai-trader-message" role="status">{aiTradeUnavailableReason}</p>
           )}
           <p className="ai-trader-description">
-            Auto trading submits repeated trades using these settings. Loading a signal only updates the ticket; use a purchase button to place a single trade.
+            Auto trading submits repeated trades using these settings until the take-profit or stop-loss limit is reached. The signal button starts trading on its recommended market and contract.
           </p>
           {aiTradeSession && (
             <div className="ai-trader-status" role="status">
@@ -2461,7 +2468,7 @@ export function MarketPilotDashboard() {
             <button
               type="button"
               className="ai-trader-start"
-              onClick={startAiTrading}
+              onClick={() => startAiTrading()}
               disabled={!aiTradeIsReady}
             >
               Start Auto Trading
@@ -2530,7 +2537,7 @@ export function MarketPilotDashboard() {
             }}
             aria-label="Open AI market scanner"
           >
-            <Activity size={20} aria-hidden="true" />
+            AI
           </button>
         </>
       )}

@@ -553,18 +553,9 @@ select option { color: var(--text); background: var(--surface); }
 .ai-contract-choice.is-selected { color: #fff; border-color: #8054dd; background: rgba(128, 84, 221, .24); }
 .ai-contract-choice:disabled { opacity: .48; cursor: not-allowed; }
 .ai-scanner { display: grid; gap: 7px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); }
-.ai-scan-progress { height: 3px; overflow: hidden; border-radius: 99px; background: var(--border); }
+.ai-scan-progress { height: 2px; overflow: hidden; border-radius: 99px; background: var(--border); }
 .ai-scan-progress > span { display: block; height: 100%; background: #8a63e6; transition: width .18s ease; }
-.ai-scan-progress-label { margin: 0; color: var(--text-muted); font-size: 8px; font-variant-numeric: tabular-nums; }
-.ai-scan-results { display: grid; max-height: 180px; gap: 5px; overflow-y: auto; }
-.ai-scan-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: center; gap: 8px; min-width: 0; }
-.ai-scan-market { display: grid; min-width: 0; gap: 2px; }
-.ai-scan-market strong { overflow: hidden; color: var(--text-secondary); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.ai-scan-market small, .ai-scan-waiting { color: var(--text-muted); font-size: 7px; }
-.ai-scan-waiting { text-align: right; }
-.ai-scan-score { display: grid; gap: 3px; color: var(--text-secondary); font-size: 8px; font-variant-numeric: tabular-nums; text-align: right; }
-.ai-scan-score-bar { display: block; height: 3px; overflow: hidden; border-radius: 99px; background: var(--border); }
-.ai-scan-score-bar > span { display: block; height: 100%; background: #33b784; }
+.ai-scan-progress-label { margin: 0; overflow: hidden; color: var(--text-muted); font-size: 8px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .ai-signal-recommendation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px; border: 1px solid rgba(51, 183, 132, .4); border-radius: 7px; background: rgba(51, 183, 132, .08); }
 .ai-signal-recommendation > div { display: grid; gap: 3px; }
 .ai-signal-recommendation strong { font-size: 9px; }
@@ -1536,6 +1527,12 @@ select option { color: var(--text); background: var(--surface); }
 .referral-share-button--facebook { border-color: #2864ce; background: #2864ce; }
 .referral-attribution { padding: 11px 13px; margin: 0 0 14px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 10px; }
 .referral-attribution strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.referral-invited-card { margin-bottom: 14px; }
+.referral-invited-list { display: grid; gap: 7px; padding: 0; margin: 0; list-style: none; }
+.referral-invited-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); font-size: 10px; }
+.referral-invited-list li strong { color: var(--text); }
+.referral-invited-list li time, .referral-invited-empty { color: var(--text-muted); font-size: 9px; }
+.referral-invited-empty { margin: 0; line-height: 1.5; }
 .referral-how-card h2 { margin-bottom: 10px; }
 .referral-how-card ol { display: grid; gap: 8px; padding-left: 20px; margin: 0 0 12px; color: var(--text-secondary); font-size: 10px; line-height: 1.6; }
 .referral-how-card > p { margin: 0 0 7px; color: var(--text-secondary); font-size: 10px; line-height: 1.6; }

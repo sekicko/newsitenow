@@ -404,6 +404,16 @@ function AuthModal({
       if (!termsAccepted) throw new Error('You must agree to the Terms and Conditions to create an account.');
 
       const supabase = getSupabaseBrowserClient();
+      if (cleanReferralCode) {
+        const { data: referralCodeIsValid, error: referralValidationError } = await supabase
+          .rpc('marketpilot_validate_referral_code', { p_referral_code: cleanReferralCode });
+        if (referralValidationError) {
+          throw new Error(`Could not verify the referral code: ${referralValidationError.message}`);
+        }
+        if (referralCodeIsValid !== true) {
+          throw new Error('This referral code is not valid. Ask your inviter for their current referral link.');
+        }
+      }
       const redirectTo = `${window.location.origin}/auth/callback?next=/`;
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,

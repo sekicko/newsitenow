@@ -8,6 +8,7 @@ type ReferralSummary = {
   referralCode: string;
   referredByCode: string | null;
   totalReferrals: number;
+  referredUsers: Array<{ username: string; joinedAt: string }>;
   depositsUsd: number;
   earningsUsd: number;
 };
@@ -23,10 +24,17 @@ function numericValue(value: unknown): number | null {
 
 function parseReferralSummary(value: unknown): ReferralSummary {
   if (!isRecord(value)) throw new Error('Your referral summary returned invalid data.');
-  const { referralCode, referredByCode, totalReferrals, depositsUsd, earningsUsd } = value;
+  const { referralCode, referredByCode, totalReferrals, referredUsers, depositsUsd, earningsUsd } = value;
   const referrals = numericValue(totalReferrals);
   const deposits = numericValue(depositsUsd);
   const earnings = numericValue(earningsUsd);
+  const invitedUsers = Array.isArray(referredUsers)
+    ? referredUsers.flatMap((item) => {
+        if (!isRecord(item) || typeof item.username !== 'string' || typeof item.joinedAt !== 'string') return [];
+        if (!Number.isFinite(Date.parse(item.joinedAt))) return [];
+        return [{ username: item.username, joinedAt: item.joinedAt }];
+      })
+    : [];
   if (
     typeof referralCode !== 'string' ||
     !/^[A-Z][0-9][A-Z0-9]{5}$/.test(referralCode) ||
@@ -42,6 +50,7 @@ function parseReferralSummary(value: unknown): ReferralSummary {
     referralCode,
     referredByCode,
     totalReferrals: referrals,
+    referredUsers: invitedUsers,
     depositsUsd: deposits,
     earningsUsd: earnings,
   };
@@ -79,7 +88,11 @@ export function ReferralPage({ userId }: { userId: string | null }) {
     }
 
     setLoading(true);
+    let loadingSummary = false;
     const loadSummary = async () => {
+      if (loadingSummary) return;
+      loadingSummary = true;
+      if (active) setError('');
       try {
         const { data, error: requestError } = await getSupabaseBrowserClient()
           .rpc('marketpilot_get_referral_summary');
@@ -92,12 +105,24 @@ export function ReferralPage({ userId }: { userId: string | null }) {
             : 'Your referral details could not be loaded.');
         }
       } finally {
+        loadingSummary = false;
         if (active) setLoading(false);
       }
     };
+    const refreshSummary = () => {
+      if (document.visibilityState === 'visible') void loadSummary();
+    };
     void loadSummary();
+    window.addEventListener('focus', refreshSummary);
+    document.addEventListener('visibilitychange', refreshSummary);
+    const refreshTimer = window.setInterval(refreshSummary, 30_000);
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('focus', refreshSummary);
+      document.removeEventListener('visibilitychange', refreshSummary);
+    };
   }, [refresh, userId]);
 
   const referralLink = useMemo(() => {
@@ -180,6 +205,32 @@ export function ReferralPage({ userId }: { userId: string | null }) {
               <small>7% commission on completed deposits</small>
             </article>
           </div>
+
+          <article className="referral-share-card referral-invited-card">
+            <div className="referral-card-heading">
+              <span className="referral-metric-icon"><Users size={18} /></span>
+              <div>
+                <h2>People invited</h2>
+                <p>{summary.totalReferrals} account{summary.totalReferrals === 1 ? '' : 's'} joined with your referral link.</p>
+              </div>
+            </div>
+            {summary.referredUsers.length ? (
+              <ul className="referral-invited-list">
+                {summary.referredUsers.map((referredUser) => (
+                  <li key={`${referredUser.username}-${referredUser.joinedAt}`}>
+                    <strong>@{referredUser.username}</strong>
+                    <time dateTime={referredUser.joinedAt}>
+                      Joined {new Date(referredUser.joinedAt).toLocaleDateString()}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="referral-invited-empty">
+                No referred accounts are recorded yet. This list refreshes automatically while the page is open.
+              </p>
+            )}
+          </article>
 
           <article className="referral-share-card">
             <div className="referral-card-heading">
