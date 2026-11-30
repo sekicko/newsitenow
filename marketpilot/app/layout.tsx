@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './landing.css';
 
 export const metadata: Metadata = {
-  title: 'MarketPilot',
+  title: 'MarketPilot — Explore the markets',
   description:
-    'Demo market decisions with live market prices, tick data, and practice contracts.',
+    'Explore live market prices and trading contracts with MarketPilot.',
 };
 
 export default function RootLayout({

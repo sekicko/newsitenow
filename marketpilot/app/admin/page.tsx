@@ -104,6 +104,9 @@ function parseAdminDashboardData(
       adminReceipt,
       approved,
       createdAt,
+      referralCode,
+      referredByCode,
+      referralCommissionUsd,
     } = row;
     if (
       typeof id !== 'string' ||
@@ -118,7 +121,12 @@ function parseAdminDashboardData(
       (megapayReceipt !== null && typeof megapayReceipt !== 'string') ||
       (adminReceipt !== null && typeof adminReceipt !== 'string') ||
       typeof approved !== 'boolean' ||
-      typeof createdAt !== 'string'
+      typeof createdAt !== 'string' ||
+      typeof referralCode !== 'string' ||
+      !/^[A-Z][0-9][A-Z0-9]{5}$/.test(referralCode) ||
+      (referredByCode !== null &&
+        (typeof referredByCode !== 'string' || !/^[A-Z][0-9][A-Z0-9]{5}$/.test(referredByCode))) ||
+      !isFiniteNumber(referralCommissionUsd) || referralCommissionUsd < 0
     ) {
       throw new Error('The administrator report returned an invalid payment.');
     }
@@ -136,6 +144,9 @@ function parseAdminDashboardData(
       adminReceipt,
       approved,
       createdAt,
+      referralCode,
+      referredByCode,
+      referralCommissionUsd,
     };
   });
 

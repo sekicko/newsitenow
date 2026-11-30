@@ -124,6 +124,14 @@ export function AuthControls({
 
   useEffect(() => {
     const url = new URL(window.location.href);
+    const requestedMode = url.searchParams.get('auth');
+    if (requestedMode === 'login' || requestedMode === 'signup') {
+      setMode(requestedMode);
+      setInitialMessage(null);
+      url.searchParams.delete('auth');
+      window.history.replaceState({}, '', url);
+    }
+
     if (url.searchParams.get('authError') === 'link') {
       setMode('login');
       setInitialMessage({
@@ -159,7 +167,7 @@ export function AuthControls({
               onClick={() => setWalletMenuOpen((open) => !open)}
               aria-controls="wallet-switcher-menu"
               aria-expanded={walletMenuOpen}
-              aria-label={`Current wallet: ${activeWallet === 'real' ? 'Real' : 'Demo'}, ${walletBalanceLabel(activeWallet)}. Switch wallet`}
+              aria-label={`Current wallet: ${activeWallet === 'real' ? 'Real' : 'Starter'}, ${walletBalanceLabel(activeWallet)}. Switch wallet`}
             >
               {activeWallet === 'real' && (
                 <Image
@@ -173,7 +181,7 @@ export function AuthControls({
               )}
               <span className="wallet-switcher-copy">
                 <strong>{walletBalanceLabel(activeWallet)}</strong>
-                <span>{activeWallet === 'real' ? 'REAL' : 'DEMO'}</span>
+                <span>{activeWallet === 'real' ? 'REAL' : 'STARTER'}</span>
               </span>
               <ChevronDown className={walletMenuOpen ? 'is-open' : ''} size={13} />
             </button>
@@ -187,7 +195,7 @@ export function AuthControls({
                     className={`wallet-menu-option wallet-menu-option--${wallet}${activeWallet === wallet ? ' is-selected' : ''}`}
                     aria-pressed={activeWallet === wallet}
                     onClick={() => chooseWallet(wallet)}
-                    title={wallet === 'real' ? 'Deposits and real-money trading are not enabled' : 'Use the Demo wallet'}
+                    title={wallet === 'real' ? 'Deposits and real-money trading are not enabled' : 'Use the Starter wallet'}
                   >
                     {wallet === 'real' && (
                       <Image
@@ -200,8 +208,8 @@ export function AuthControls({
                       />
                     )}
                     <span className="wallet-menu-option-copy">
-                      <strong>{wallet === 'real' ? 'Real' : 'Demo'}</strong>
-                      <small>{wallet === 'real' ? 'Real account' : 'Demo account'}</small>
+                      <strong>{wallet === 'real' ? 'Real' : 'Starter'}</strong>
+                      <small>{wallet === 'real' ? 'Real account' : 'Starter account'}</small>
                     </span>
                     <strong className="wallet-menu-option-balance">{walletBalanceLabel(wallet)}</strong>
                     {activeWallet === wallet && <CheckCircle2 size={14} aria-hidden="true" />}
@@ -250,6 +258,8 @@ function AuthModal({
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [referralCode, setReferralCode] = useState('');
+  const [referralCodeLocked, setReferralCodeLocked] = useState(false);
   const [identifier, setIdentifier] = useState('');
   const [country, setCountry] = useState<CountryCode | ''>('');
   const [countryOpen, setCountryOpen] = useState(false);
@@ -281,6 +291,14 @@ function AuthModal({
     return () => {
       document.body.style.overflow = previousOverflow;
     };
+  }, []);
+
+  useEffect(() => {
+    const linkedCode = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase();
+    if (linkedCode && /^[A-Z][0-9][A-Z0-9]{5}$/.test(linkedCode)) {
+      setReferralCode(linkedCode);
+      setReferralCodeLocked(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -363,12 +381,16 @@ function AuthModal({
       const cleanEmail = email.trim().toLowerCase();
       const cleanFullName = fullName.trim();
       const cleanDisplayName = displayName.trim();
+      const cleanReferralCode = referralCode.trim().toUpperCase();
       const fullNameLength = Array.from(cleanFullName).length;
       if (fullNameLength < 2 || fullNameLength > 120) {
         throw new Error('Full name must be 2–120 characters.');
       }
       if (!/^[A-Za-z0-9_]{3,24}$/.test(cleanDisplayName)) {
         throw new Error('Username must be 3–24 characters using letters, numbers, or underscores.');
+      }
+      if (cleanReferralCode && !/^[A-Z][0-9][A-Z0-9]{5}$/.test(cleanReferralCode)) {
+        throw new Error('Referral code must be 7 characters and contain letters and numbers.');
       }
       if (!country) throw new Error('Choose your country before entering your phone number.');
       const parsedPhone = parsePhoneNumberFromString(phone, country);
@@ -393,6 +415,9 @@ function AuthModal({
             display_name: cleanDisplayName,
             phone_e164: parsedPhone.number,
             terms_accepted_at: new Date().toISOString(),
+            ...(cleanReferralCode
+              ? { referred_by_code: cleanReferralCode }
+              : {}),
           },
         },
       });
@@ -469,7 +494,7 @@ function AuthModal({
           <h2 id="auth-title">{mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset your password' : 'Log in to MarketPilot'}</h2>
           <p>
             {mode === 'signup'
-              ? 'Set up your account and start trading today.'
+              ? 'Create your account and explore the markets.'
               : mode === 'reset'
                 ? 'We’ll email you a secure link to choose a new password.'
                 : 'Use the email or full phone number on your account.'}
@@ -549,6 +574,27 @@ function AuthModal({
               <span>Email address</span>
               <span className="auth-input-wrap"><Mail size={15} /><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></span>
               <small>Required for email sign-in and password recovery.</small>
+            </label>
+            <label className="auth-field">
+              <span>Referral code <small>(optional)</small></span>
+              <span className="auth-input-wrap">
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={referralCode}
+                  onChange={(event) => setReferralCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7))}
+                  maxLength={7}
+                  pattern="[A-Z][0-9][A-Z0-9]{5}"
+                  readOnly={referralCodeLocked}
+                  aria-readonly={referralCodeLocked}
+                  placeholder="7-character code"
+                />
+              </span>
+              <small>
+                {referralCodeLocked
+                  ? 'Added from your referral link and cannot be changed.'
+                  : 'Enter a 7-character code if someone invited you.'}
+              </small>
             </label>
             <div className="auth-field">
               <label id="signup-country-label">Country</label>
