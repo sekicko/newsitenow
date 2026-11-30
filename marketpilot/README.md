@@ -43,6 +43,8 @@ Apply `20261129000200_marketpilot_alphanumeric_referral_codes.sql` after the ref
 
 Apply `20261129000300_marketpilot_seven_character_referral_codes.sql` after the alphanumeric-code migration. Referral codes are seven uppercase alphanumeric characters, with at least one letter and one digit. The signup form accepts an optional referral code; a code provided by a referral link is prefilled and locked, while manually entered codes remain editable.
 
+Apply `20261130000100_marketpilot_referral_attribution_reliability.sql` after the referral-code migrations. It validates referral codes before signup, prevents invalid codes from being silently discarded, and returns the referred-user list and current referral totals to the dashboard. Apply it to the Supabase project for these fixes to take effect.
+
 Signed-in users can change their full name and username from Settings and request a password reset email. Phone numbers are not editable in Settings because they are used for sign-in.
 
 To grant administrator access, first create the account, then add its email or Auth user ID to `public.marketpilot_admins` in the Supabase SQL Editor. For example, use `insert into public.marketpilot_admins (email) values (lower('admin@example.com'));` or `insert into public.marketpilot_admins (user_id) values ('AUTH-USER-UUID');`. Admin records cannot be changed by app users. Admins are redirected to `/admin` after signing in; the server page and reporting RPC both verify the admin allowlist.
