@@ -30,6 +30,9 @@ export type AdminPaymentTransaction = {
   adminReceipt: string | null;
   approved: boolean;
   createdAt: string;
+  referralCode: string;
+  referredByCode: string | null;
+  referralCommissionUsd: number;
 };
 
 export type AdminDashboardData = {
@@ -465,8 +468,11 @@ export function AdminDashboard({
             <thead>
               <tr>
                 <th scope="col">Account</th>
+                <th scope="col">Referral code</th>
+                <th scope="col">Referred by</th>
                 <th scope="col">Type</th>
                 <th scope="col">USD</th>
+                <th scope="col">Referral commission</th>
                 <th scope="col">KES</th>
                 <th scope="col">M-Pesa recipient</th>
                 <th scope="col">Status</th>
@@ -477,8 +483,11 @@ export function AdminDashboard({
               {visibleTransactions.length ? visibleTransactions.map((transaction) => (
                 <tr key={transaction.id}>
                   <td>{transaction.username}<br /><small>{transaction.email}</small></td>
+                  <td>{transaction.referralCode}</td>
+                  <td>{transaction.referredByCode ?? '—'}</td>
                   <td>{transaction.type}</td>
                   <td>{money(transaction.amountUsd)}</td>
+                  <td>{transaction.referralCommissionUsd > 0 ? money(transaction.referralCommissionUsd) : '—'}</td>
                   <td>KES {transaction.amountKes.toLocaleString('en-KE')}</td>
                   <td>{transaction.phone}</td>
                   <td>
@@ -499,7 +508,7 @@ export function AdminDashboard({
                   </td>
                 </tr>
               )) : (
-                <tr><td className="admin-empty" colSpan={7}>No payment transactions yet.</td></tr>
+                <tr><td className="admin-empty" colSpan={10}>No payment transactions yet.</td></tr>
               )}
             </tbody>
           </table>

@@ -19,10 +19,10 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: 'A valid simulated trade is required.' }, { status: 400 });
+    return NextResponse.json({ error: 'A valid trade request is required.' }, { status: 400 });
   }
   if (!isRecord(body)) {
-    return NextResponse.json({ error: 'A valid simulated trade is required.' }, { status: 400 });
+    return NextResponse.json({ error: 'A valid trade request is required.' }, { status: 400 });
   }
 
   const symbol = VOLATILITY_SYMBOLS.find((item) => item.symbol === body.symbol);
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
     typeof entryEpoch !== 'number' ||
     !Number.isInteger(entryEpoch)
   ) {
-    return NextResponse.json({ error: 'The simulated trade details are invalid.' }, { status: 400 });
+    return NextResponse.json({ error: 'The trade details are invalid.' }, { status: 400 });
   }
 
   const supabase = await createSupabaseServerClient();
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
     stake,
   );
   if (quotedPayout === null || !Number.isFinite(quotedPayout) || quotedPayout < stake) {
-    return NextResponse.json({ error: 'A simulated payout is not available for this contract.' }, { status: 400 });
+    return NextResponse.json({ error: 'A payout is not available for this contract.' }, { status: 400 });
   }
 
   const tradeId = randomUUID();
@@ -118,15 +118,15 @@ export async function POST(request: NextRequest) {
       console.error('Real simulated trade could not be opened.', error.message);
       if (error.code === 'PGRST202' || error.code === '42883') {
         return NextResponse.json({
-          error: 'Real simulated trading is not configured in Supabase. Apply migration 20261126000300_marketpilot_real_simulated_trades.sql.',
+          error: 'Real wallet trading is not configured in Supabase. Apply the required database migration.',
         }, { status: 503 });
       }
       if (error.code === '42501') {
         return NextResponse.json({
-          error: 'Real simulated-trading database permissions are not configured. Check the server-only Supabase key and migration.',
+          error: 'Real wallet database permissions are not configured. Check the server-only Supabase key and migration.',
         }, { status: 503 });
       }
-      return NextResponse.json({ error: 'The Real wallet could not open this simulated trade.' }, { status: 503 });
+      return NextResponse.json({ error: 'The Real wallet could not open this trade.' }, { status: 503 });
     }
 
     const balance = Number(data);

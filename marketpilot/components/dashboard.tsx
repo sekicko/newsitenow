@@ -5,6 +5,7 @@ import Image from 'next/image';
 import {
   Activity,
   BarChart3,
+  BadgeDollarSign,
   ChevronDown,
   Clock3,
   History,
@@ -20,6 +21,7 @@ import {
 import { AuthControls } from '@/components/auth/auth-controls';
 import { PriceChart } from '@/components/price-chart';
 import { AccountSettings } from '@/components/settings/account-settings';
+import { ReferralPage } from '@/components/referrals/referral-page';
 import { useMarketData } from '@/hooks/use-market-data';
 import {
   CONTRACT_LABELS,
@@ -51,11 +53,12 @@ const aiContractChoices = (Object.entries(CONTRACT_TYPES) as [PracticeKind, stri
     label: CONTRACT_LABELS[type],
   })));
 
-type DashboardPage = 'hub' | 'cashier' | 'history' | 'settings';
+type DashboardPage = 'hub' | 'cashier' | 'history' | 'referrals' | 'settings';
 const sidebarItems = [
   { page: 'hub', label: 'Traders Hub', icon: Activity },
   { page: 'cashier', label: 'Cashier', icon: Wallet },
   { page: 'history', label: 'Trade History', icon: History },
+  { page: 'referrals', label: 'Refer & Earn', icon: BadgeDollarSign },
   { page: 'settings', label: 'Settings', icon: Settings },
 ] as const satisfies readonly { page: DashboardPage; label: string; icon: typeof Activity }[];
 
@@ -328,7 +331,7 @@ function TradeHistoryPanel({
       <div className="section-heading history-heading">
         <div>
           <p className="eyebrow">YOUR SESSION</p>
-          <h2>Trade history · {activeWallet === 'real' ? 'Real' : 'Demo'}</h2>
+          <h2>Trade history · {activeWallet === 'real' ? 'Real' : 'Starter'}</h2>
         </div>
         <div className="history-summary">
           <span>{walletTrades.length} trades</span>
@@ -665,7 +668,7 @@ export function MarketPilotDashboard() {
   } else if (!aiRiskLimitsAreValid || (aiHasDigitBarrier && !aiDigitIsValid)) {
     aiTradeUnavailableReason = '';
   } else if (aiPayout === null) {
-    aiTradeUnavailableReason = 'A simulated payout is unavailable for these settings.';
+    aiTradeUnavailableReason = 'A payout is unavailable for these settings.';
   } else if (aiStakeValue > (walletBalances?.[activeWallet] ?? 0)) {
     aiTradeUnavailableReason = 'The selected wallet does not have enough balance for the base stake.';
   } else if (openingTrade) {
@@ -1070,7 +1073,7 @@ export function MarketPilotDashboard() {
         stakeValue,
       );
       if (payout === null) {
-        setQuoteError('A simulated payout is not available for these conditions.');
+        setQuoteError('A payout is not available for these conditions.');
       } else {
         setQuote({ askPrice: stakeValue, payout });
       }
@@ -1128,7 +1131,7 @@ export function MarketPilotDashboard() {
         stakeValue,
       );
       if (payout === null) {
-        setAlternativeQuoteError('A simulated payout is not available for these conditions.');
+        setAlternativeQuoteError('A payout is not available for these conditions.');
       } else {
         setAlternativeQuote({ askPrice: stakeValue, payout });
       }
@@ -1218,7 +1221,7 @@ export function MarketPilotDashboard() {
               throw new Error(errorMessage);
             }
             if (!isRecord(responseData)) {
-              throw new Error('The Real wallet returned an invalid simulated settlement.');
+              throw new Error('The Real wallet returned invalid settlement details.');
             }
             if (responseData.status === 'open') return;
             const exitPrice = storedNumber(responseData.exitPrice);
@@ -1234,7 +1237,7 @@ export function MarketPilotDashboard() {
               exitDigit > 9 ||
               exitEpoch === null
             ) {
-              throw new Error('The Real wallet returned an incomplete simulated settlement.');
+              throw new Error('The Real wallet returned incomplete settlement details.');
             }
             settledExitTick = {
               symbol: trade.symbol,
@@ -1253,7 +1256,7 @@ export function MarketPilotDashboard() {
               p_exit_digit: getLastDigit(exitTick),
               p_exit_epoch: exitTick.epoch,
             });
-            if (error) throw new Error(`Supabase could not settle this Demo trade: ${error.message}`);
+            if (error) throw new Error(`Supabase could not settle this trade: ${error.message}`);
             resultData = data;
           }
 
@@ -1266,7 +1269,7 @@ export function MarketPilotDashboard() {
             ) {
               const balance = storedNumber(result.balance);
               if (balance === null || balance < 0) {
-                throw new Error('The database returned an invalid wallet balance for a legacy simulated trade.');
+                throw new Error('The database returned an invalid wallet balance for a legacy trade.');
               }
               if (authUserIdRef.current === userId) {
                 setWalletBalances((current) => current
@@ -1284,7 +1287,7 @@ export function MarketPilotDashboard() {
             const balance = storedNumber(result?.balance ?? resultData);
             if (balance === null || balance < 0) {
               throw new Error(
-                'Supabase returned no valid wallet balance for this settlement. Confirm migration 20261123192000_marketpilot_remove_simulated_outcomes.sql was applied to the project configured in this app.',
+                'Supabase returned no valid wallet balance for this settlement. Confirm the required database migrations were applied to the project configured in this app.',
               );
             }
             const { data: savedTrade, error: readError } = await supabase
@@ -1374,7 +1377,7 @@ export function MarketPilotDashboard() {
             if (trade.accountType === activeWallet) setTradeActionError('');
           }
         } catch (error) {
-          console.error('MarketPilot simulated trade settlement failed.', error);
+          console.error('MarketPilot trade settlement failed.', error);
           if (authUserIdRef.current === userId && trade.accountType === activeWallet) {
             setTradeActionError(
               error instanceof Error
@@ -1419,14 +1422,29 @@ export function MarketPilotDashboard() {
       if (balance !== 10000) throw new Error('The wallet returned an unexpected reset balance.');
       if (authUserIdRef.current !== userId) return;
       setWalletBalances((current) => current ? { ...current, demo: balance } : current);
-      setCashierMessage('Demo balance reset to $10,000.00.');
+      setCashierMessage('Starter balance reset to $10,000.00.');
     } catch (error) {
       if (authUserIdRef.current === userId) {
-        setCashierError(error instanceof Error ? error.message : 'The demo balance could not be reset.');
+        setCashierError(error instanceof Error ? error.message : 'The Starter balance could not be reset.');
       }
     } finally {
       setCashierResetting(false);
     }
+  };
+
+  const openCashierPayment = (mode: 'deposit' | 'withdrawal') => {
+    if (!authUser || cashierPaymentBusy) return;
+
+    setCurrentPage('cashier');
+    setMobileMenuOpen(false);
+    changeActiveWallet('real');
+    setCashierError('');
+    setCashierMessage('');
+    setCashierDepositSuccess(null);
+    setCashierDepositConfirmation(null);
+    if (mode === 'deposit') setCashierTrackedDepositId(null);
+    if (mode === 'withdrawal' && Number(cashierPaymentAmount) < 20) setCashierPaymentAmount('20');
+    setCashierPaymentMode(mode);
   };
 
   const submitCashierPayment = async (event: FormEvent<HTMLFormElement>) => {
@@ -1544,6 +1562,7 @@ export function MarketPilotDashboard() {
         setAuthUser(null);
         setCurrentPage('hub');
         setMobileMenuOpen(false);
+        window.location.assign('/');
       }
     } catch (error) {
       if (authUserIdRef.current === userId) {
@@ -1584,7 +1603,7 @@ export function MarketPilotDashboard() {
       : digitIsValid;
     let openingError = '';
     if (!entryTickCandidate) openingError = 'Waiting for a fresh market tick.';
-    else if (!tradeQuote) openingError = 'A simulated payout quote is unavailable.';
+    else if (!tradeQuote) openingError = 'A payout quote is unavailable.';
     else if (!tradeMarket?.exchangeOpen || tradeMarket.suspended) {
       openingError = 'The selected market is closed or suspended.';
     } else if (!tradeContract || !tickContracts.some((contract) => contract.contract_type === type)) {
@@ -1644,9 +1663,9 @@ export function MarketPilotDashboard() {
         if (!response.ok) {
           throw new Error(isRecord(result) && typeof result.error === 'string'
             ? result.error
-            : 'The Real wallet could not open this simulated trade.');
+            : 'The Real wallet could not open this trade.');
         }
-        if (!isRecord(result)) throw new Error('The Real wallet returned an invalid simulated trade.');
+        if (!isRecord(result)) throw new Error('The Real wallet returned an invalid trade.');
         const returnedTradeId = result.tradeId;
         const returnedBalance = storedNumber(result.balance);
         const returnedPayout = storedNumber(result.payout);
@@ -1667,7 +1686,7 @@ export function MarketPilotDashboard() {
           returnedEntryDigit > 9 ||
           returnedEntryEpoch === null
         ) {
-          throw new Error('The Real wallet returned incomplete simulated trade details.');
+          throw new Error('The Real wallet returned incomplete trade details.');
         }
         tradeId = returnedTradeId;
         balance = returnedBalance;
@@ -1701,7 +1720,7 @@ export function MarketPilotDashboard() {
           if (error.message.includes('Insufficient wallet balance')) {
             throw new Error('The selected wallet does not have enough balance for this stake.');
           }
-          throw new Error('The wallet could not open this Demo trade. Check the wallet migration and try again.');
+          throw new Error('The wallet could not open this trade. Check the wallet migration and try again.');
         }
         balance = storedNumber(data);
       }
@@ -1743,7 +1762,7 @@ export function MarketPilotDashboard() {
     } catch (error) {
       const errorMessage = error instanceof Error
         ? error.message
-        : `The ${tradeAccount === 'real' ? 'Real simulated' : 'Demo'} trade could not be opened.`;
+        : `The ${tradeAccount === 'real' ? 'Real' : 'Starter'} trade could not be opened.`;
       if (authUserIdRef.current === userId) {
         setTradeActionError(errorMessage);
         if (options?.autoSessionId && aiTradeSessionRef.current?.id === options.autoSessionId) {
@@ -1822,7 +1841,7 @@ export function MarketPilotDashboard() {
       session.currentStake,
     );
     if (payout === null || !Number.isFinite(payout) || payout < session.currentStake) {
-      stopAiTrading('Auto trading stopped because no simulated payout is available for the selected contract.');
+      stopAiTrading('Auto trading stopped because no payout is available for the selected contract.');
       return;
     }
 
@@ -1844,7 +1863,7 @@ export function MarketPilotDashboard() {
       },
     ).then((tradeId) => {
       if (!tradeId && aiTradeSessionRef.current?.id === session.id) {
-        stopAiTrading('Auto trading stopped because the next simulated trade could not be opened.');
+        stopAiTrading('Auto trading stopped because the next trade could not be opened.');
       }
     });
   }, [
@@ -1932,7 +1951,15 @@ export function MarketPilotDashboard() {
     ? cashierTransactions.filter((transaction) => transaction.accountType === activeWallet)
     : [];
   const cashierWalletIsDemo = activeWallet === 'demo';
-  const cashierWalletLabel = cashierWalletIsDemo ? 'Demo account' : 'Real account';
+  const cashierWalletLabel = cashierWalletIsDemo ? 'Starter account' : 'Real account';
+  const realAccountBalance = walletBalances?.real;
+  const hasRealAccountBalance = !!authUser &&
+    !walletLoading &&
+    !walletError &&
+    typeof realAccountBalance === 'number' &&
+    Number.isFinite(realAccountBalance);
+  const showDepositAction = hasRealAccountBalance && realAccountBalance < 20;
+  const showWithdrawAction = hasRealAccountBalance && realAccountBalance > 20.1;
   const cashierBalanceText = !authUser
     ? 'Sign in to view'
     : walletLoading
@@ -1949,7 +1976,7 @@ export function MarketPilotDashboard() {
           <div className="ai-trader-panel-heading">
             <div>
               <strong>AI Auto Trader</strong>
-              <span>{market.selectedSymbol} · {activeWallet === 'real' ? 'Real' : 'Demo'} wallet</span>
+              <span>{market.selectedSymbol} · {activeWallet === 'real' ? 'Real' : 'Starter'} wallet</span>
             </div>
             {!aiTradeSession && (
               <button
@@ -2123,7 +2150,7 @@ export function MarketPilotDashboard() {
           <div
             className="contract-action-pair"
             role="group"
-            aria-label={`${kindLabels[kind]} ${activeWallet} simulated trade actions`}
+            aria-label={`${kindLabels[kind]} ${activeWallet} trade actions`}
           >
             {contractTypes.map((type) => {
               const supported = availableChoices.includes(type);
@@ -2158,7 +2185,7 @@ export function MarketPilotDashboard() {
                   type="button"
                   onClick={() => void startPractice(type, actionQuote)}
                   disabled={disabled}
-                  title={`Start ${actionLabel} ${activeWallet} simulated trade`}
+                  title={`Start ${actionLabel} ${activeWallet} trade`}
                   aria-label={actionQuote
                     ? `${actionLabel}. Payout ${formatMoney(actionQuote.payout)}, including ${formatMoney(actionQuote.askPrice)} stake and ${formatProfit(actionQuote.payout - actionQuote.askPrice)} profit.`
                     : `${actionLabel}.`}
@@ -2285,6 +2312,15 @@ export function MarketPilotDashboard() {
           {authUser && (
             <button
               type="button"
+              className={`nav-link${currentPage === 'referrals' ? ' active' : ''}`}
+              onClick={() => setCurrentPage('referrals')}
+            >
+              Refer &amp; Earn
+            </button>
+          )}
+          {authUser && (
+            <button
+              type="button"
               className={`nav-link${currentPage === 'settings' ? ' active' : ''}`}
               onClick={() => setCurrentPage('settings')}
             >
@@ -2319,6 +2355,30 @@ export function MarketPilotDashboard() {
             walletError={walletError}
             onWalletChange={changeActiveWallet}
           />
+          {authUser && (showDepositAction || showWithdrawAction) && (
+            <div className="header-account-actions" role="group" aria-label="Real account payment actions">
+              {showDepositAction && (
+                <button
+                  type="button"
+                  className="cashier-action-button header-payment-button"
+                  onClick={() => openCashierPayment('deposit')}
+                  disabled={cashierPaymentBusy}
+                >
+                  Deposit
+                </button>
+              )}
+              {showWithdrawAction && (
+                <button
+                  type="button"
+                  className="cashier-action-button header-payment-button"
+                  onClick={() => openCashierPayment('withdrawal')}
+                  disabled={cashierPaymentBusy}
+                >
+                  Withdraw
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
       {mobileMenuOpen && (
@@ -2417,6 +2477,8 @@ export function MarketPilotDashboard() {
         </div>
       )}
 
+      {currentPage === 'referrals' && <ReferralPage userId={authUser?.id ?? null} />}
+
       {currentPage === 'cashier' && (
         <section className="page-content cashier-page" aria-labelledby="cashier-title">
           <div className="page-heading cashier-heading">
@@ -2447,7 +2509,7 @@ export function MarketPilotDashboard() {
                     />
                   )}
                   <span className={`cashier-wallet-badge${cashierWalletIsDemo ? ' is-demo' : ' is-real'}`}>
-                    {cashierWalletIsDemo ? 'DEMO' : 'REAL'}
+                    {cashierWalletIsDemo ? 'STARTER' : 'REAL'}
                   </span>
                 </div>
                 <span className="cashier-active-label">ACTIVE</span>
@@ -2463,40 +2525,31 @@ export function MarketPilotDashboard() {
                     disabled={!authUser || !walletBalances || walletLoading || !!walletError || cashierResetting}
                   >
                     <RotateCcw size={15} aria-hidden="true" />
-                    {cashierResetting ? 'Resetting balance…' : 'Reset demo balance'}
+                    {cashierResetting ? 'Resetting balance…' : 'Reset Starter balance'}
                   </button>
                 )}
-                {!cashierWalletIsDemo && (
+                {!cashierWalletIsDemo && (showDepositAction || showWithdrawAction) && (
                   <div className="cashier-real-actions" role="group" aria-label="Real account actions">
-                    <button
-                      type="button"
-                      className="cashier-action-button"
-                      onClick={() => {
-                        setCashierError('');
-                        setCashierMessage('');
-                        setCashierDepositSuccess(null);
-                        setCashierDepositConfirmation(null);
-                        setCashierTrackedDepositId(null);
-                        setCashierPaymentMode('deposit');
-                      }}
-                      disabled={!authUser || cashierPaymentBusy}
-                    >
-                      Deposit
-                    </button>
-                    <button
-                      type="button"
-                      className="cashier-action-button"
-                      onClick={() => {
-                        setCashierError('');
-                        setCashierMessage('');
-                        setCashierDepositSuccess(null);
-                        setCashierDepositConfirmation(null);
-                        setCashierPaymentMode('withdrawal');
-                      }}
-                      disabled={!authUser || cashierPaymentBusy}
-                    >
-                      Withdraw
-                    </button>
+                    {showDepositAction && (
+                      <button
+                        type="button"
+                        className="cashier-action-button"
+                        onClick={() => openCashierPayment('deposit')}
+                        disabled={!authUser || cashierPaymentBusy}
+                      >
+                        Deposit
+                      </button>
+                    )}
+                    {showWithdrawAction && (
+                      <button
+                        type="button"
+                        className="cashier-action-button"
+                        onClick={() => openCashierPayment('withdrawal')}
+                        disabled={!authUser || cashierPaymentBusy}
+                      >
+                        Withdraw
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2505,7 +2558,7 @@ export function MarketPilotDashboard() {
           {cashierWalletIsDemo && (
             <aside className="cashier-info-card">
               <span className="cashier-info-icon"><Wallet size={19} aria-hidden="true" /></span>
-              <p>Demo funds are virtual and can be reset to $10,000.00 at any time. Open Demo trades remain active after a reset, and their results can change the balance later. Real-account deposits and withdrawals are available when payments are configured; live trading is not available yet.</p>
+              <p>Starter account balance can be reset to $10,000.00 at any time. Open trades remain active after a reset, and their results can change the balance later. Deposits and withdrawals are available when payments are configured.</p>
             </aside>
           )}
           {!cashierWalletIsDemo && cashierPaymentMode && (
@@ -2914,7 +2967,7 @@ export function MarketPilotDashboard() {
                   role="img"
                   aria-label={activeDigit === null
                     ? 'Digit distribution from zero to nine. Waiting for market data.'
-                    : `Digit distribution from zero to nine. Active last digit: ${activeDigit}.${activeDigitTrade ? ' An open Demo trade highlights the live digit in blue.' : digitExitDescription}`}
+                    : `Digit distribution from zero to nine. Active last digit: ${activeDigit}.${activeDigitTrade ? ' An open trade highlights the live digit in blue.' : digitExitDescription}`}
                 >
                   <div className="digit-distribution-track">
                     {Array.from({ length: 10 }, (_, value) => {
@@ -3043,7 +3096,7 @@ export function MarketPilotDashboard() {
               {trades.some((trade) => trade.accountType === activeWallet && trade.status === 'Open' && trade.symbol === market.selectedSymbol) && (
                 <div className="open-trade-note">
                   <span className="loading-dot" />
-                  {trades.filter((trade) => trade.accountType === activeWallet && trade.status === 'Open' && trade.symbol === market.selectedSymbol).length} open simulated trade(s) awaiting settlement
+                  {trades.filter((trade) => trade.accountType === activeWallet && trade.status === 'Open' && trade.symbol === market.selectedSymbol).length} open trade(s) awaiting settlement
                 </div>
               )}
             </section>
@@ -3063,7 +3116,7 @@ function TradeRow({ trade, currency }: { trade: PracticeTrade; currency: string 
     <article className="trade-row">
       <div className="trade-symbol-icon"><Activity size={15} /></div>
       <div className="trade-info">
-        <strong>{trade.symbol}<span>{trade.contractLabel}</span><span>{trade.accountType === 'demo' ? 'DEMO' : 'REAL'}</span></strong>
+        <strong>{trade.symbol}<span>{trade.contractLabel}</span><span>{trade.accountType === 'demo' ? 'STARTER' : 'REAL'}</span></strong>
         <small>
           {trade.duration}{trade.durationUnit} · Entry {trade.entryPrice.toFixed(entryPrecision)}{trade.accountType === 'real' ? trade.entryDigit : ''} · {trade.accountType === 'real' ? 'MarketPilot digit' : 'digit'} {trade.entryDigit} · {localTime(trade.entryEpoch)} UTC
         </small>
