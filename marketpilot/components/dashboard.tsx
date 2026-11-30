@@ -109,6 +109,7 @@ type AiMarketSignal = {
   name: string;
   contractType: string;
   digit: number;
+  dominantDigitWins: boolean | null;
   percentage: number;
   samples: number;
 };
@@ -1830,7 +1831,7 @@ export function MarketPilotDashboard() {
     const targetMarket = market.symbols.find((item) => item.symbol === symbol);
     const targetTick = [...market.liveTicks].reverse().find((tick) => tick.symbol === symbol);
     const contractIsAvailable = signal
-      ? aiScanRows.some((row) => row.symbol === signal.symbol && row.status === 'complete' && row.percentage !== null)
+      ? aiScanRows.some((row) => row.symbol === signal.symbol && row.status === 'complete')
       : aiContractIsSupported;
     const payout = getSimulatedContractPayout(contractType, barrier, aiStakeValue);
     const unavailableReason = !authUser
@@ -1918,7 +1919,7 @@ export function MarketPilotDashboard() {
 
     const scanId = ++aiScanIdRef.current;
     const scanType = aiContractType;
-    const scanDigit = aiDigitValue;
+    const fallbackDigit = aiDigitValue;
     const scanAccount = activeWallet;
     const scanTicks = market.tickEvents;
     const scanSymbols = VOLATILITY_SYMBOLS.flatMap(({ symbol }) => {
@@ -1984,32 +1985,26 @@ export function MarketPilotDashboard() {
                 .filter((event) => event.tick.symbol === symbol.symbol)
                 .slice(-100)
                 .map((event) => event.tick);
-              const score = scoreMarketSignal(ticks, scanType, scanDigit, scanAccount);
-              if (!score || score.samples < 20) {
-                row = {
-                  ...initialRows[index],
-                  status: 'complete',
-                  samples: score?.samples ?? 0,
-                  detail: `Need 20 recent ticks (${score?.samples ?? 0}/20)`,
-                };
-              } else {
-                const percentage = Math.max(0, Math.min(100, score.percentage));
-                row = {
-                  ...initialRows[index],
-                  status: 'complete',
-                  percentage,
-                  samples: score.samples,
-                  detail: `${score.samples} recent observations`,
-                };
-                candidates.push({
-                  symbol: symbol.symbol,
-                  name: symbol.name,
-                  contractType: scanType,
-                  digit: scanDigit,
-                  percentage,
-                  samples: score.samples,
-                });
-              }
+              const score = scoreMarketSignal(ticks, scanType, scanAccount);
+              const percentage = score
+                ? Math.max(0, Math.min(100, score.percentage))
+                : null;
+              row = {
+                ...initialRows[index],
+                status: 'complete',
+                percentage,
+                samples: score?.samples ?? 0,
+                detail: score ? `${score.samples} recent observations` : 'No recent tick sample',
+              };
+              candidates.push({
+                symbol: symbol.symbol,
+                name: symbol.name,
+                contractType: scanType,
+                digit: score?.digit ?? fallbackDigit,
+                dominantDigitWins: score?.dominantDigitWins ?? null,
+                percentage: percentage ?? 0,
+                samples: score?.samples ?? 0,
+              });
             }
           } catch (error) {
             row = {
@@ -2028,21 +2023,30 @@ export function MarketPilotDashboard() {
 
       if (aiScanIdRef.current !== scanId) return;
       if (!candidates.length) {
-        setAiScanMessage('No recommendation yet. Wait for more live ticks and scan again.');
+        setAiScanMessage('No open volatility market currently offers this contract type.');
         return;
       }
 
-      const recentSymbols = recentSignalSymbolsRef.current;
-      const unRepeatedCandidates = candidates.filter((candidate) => !recentSymbols.includes(candidate.symbol));
-      const rankedCandidates = [...(unRepeatedCandidates.length ? unRepeatedCandidates : candidates)]
+      const candidatesWithWinningDigit = candidates.filter((candidate) => candidate.dominantDigitWins !== false);
+      const rankedCandidates = [...(candidatesWithWinningDigit.length ? candidatesWithWinningDigit : candidates)]
         .sort((left, right) => right.percentage - left.percentage);
-      const recommendation = rankedCandidates[0];
-      recentSignalSymbolsRef.current = [
-        recommendation.symbol,
-        ...recentSymbols.filter((symbol) => symbol !== recommendation.symbol),
-      ].slice(0, Math.min(3, candidates.length - 1));
+      const highestScore = rankedCandidates[0].percentage;
+      const topCandidates = rankedCandidates.filter((candidate) => candidate.percentage === highestScore);
+      const unRepeatedCandidates = rankedCandidates.filter(
+        (candidate) => !recentSignalSymbolsRef.current.includes(candidate.symbol),
+      );
+      const recommendation = unRepeatedCandidates[0] ?? rankedCandidates[0];
+      recentSignalSymbolsRef.current = [recommendation.symbol, ...recentSignalSymbolsRef.current]
+        .filter((symbol, index, symbols) => symbols.indexOf(symbol) === index)
+        .slice(0, 3);
       setAiSignal(recommendation);
-      setAiScanMessage('Ranked by recent historical hit rate, not a prediction of future results.');
+      setAiScanMessage(recommendation.samples
+        ? recommendation.dominantDigitWins === false
+          ? 'No scanned market had its most frequent digit on the selected contract’s winning side. This is the highest observed hit-rate fallback, not a guaranteed winning signal.'
+          : recommendation.dominantDigitWins === true
+            ? 'The recommended digit/barrier puts a most-frequent recent digit on the selected contract’s winning side. Historical results cannot guarantee the next outcome.'
+            : 'This Rise/Fall signal is ranked from recent observed price moves. Historical results cannot guarantee the next outcome.'
+        : 'No recent ticks are available for this market. Signal is based on contract availability; treat it as unverified until live data arrives.');
     } finally {
       if (aiScanIdRef.current === scanId) setAiScanRunning(false);
     }
@@ -2370,8 +2374,9 @@ export function MarketPilotDashboard() {
                     {['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(aiSignal.contractType)
                       ? ` ${aiSignal.digit}`
                       : ''}
-                    {' · '}{aiSignal.percentage.toFixed(1)}% historical hit rate
-                    {' · '}{aiSignal.samples} observations
+                    {' · '}{aiSignal.samples
+                      ? `${aiSignal.percentage.toFixed(1)}% recent hit rate · ${aiSignal.samples} observations`
+                      : 'No recent sample'}
                   </span>
                 </div>
               </div>
