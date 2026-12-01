@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 
-const BrandNameContext = createContext('TRADING');
+const BrandNameContext = createContext('QUICKTRADE OPTIONS');
 
 export function BrandProvider({
   brandName,

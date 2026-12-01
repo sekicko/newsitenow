@@ -10,12 +10,15 @@ import {
   ChevronDown,
   Clock3,
   History,
+  Home,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
   RotateCcw,
   Settings,
   Sun,
+  UserRound,
   Wallet,
   X,
 } from 'lucide-react';
@@ -64,13 +67,15 @@ const aiContractChoices = (Object.entries(CONTRACT_TYPES) as [PracticeKind, stri
     label: CONTRACT_LABELS[type],
   })));
 
-type DashboardPage = 'hub' | 'cashier' | 'history' | 'referrals' | 'settings';
+type DashboardPage = 'hub' | 'cashier' | 'history' | 'referrals' | 'settings' | 'support';
+type MobileNavigationTab = 'home' | 'trade' | 'wallet' | 'support' | 'profile';
 const sidebarItems = [
-  { page: 'hub', label: 'Traders Hub', icon: Activity },
-  { page: 'cashier', label: 'Cashier', icon: Wallet },
+  { page: 'hub', label: 'Home', icon: Home },
+  { page: 'cashier', label: 'Wallet', icon: Wallet },
   { page: 'history', label: 'Trade History', icon: History },
+  { page: 'support', label: 'Support', icon: LifeBuoy },
   { page: 'referrals', label: 'Refer & Earn', icon: BadgeDollarSign },
-  { page: 'settings', label: 'Settings', icon: Settings },
+  { page: 'settings', label: 'Profile', icon: UserRound },
 ] as const satisfies readonly { page: DashboardPage; label: string; icon: typeof Activity }[];
 
 const contractDefaults: Record<PracticeKind, string> = {
@@ -472,6 +477,13 @@ export function MarketPilotDashboard() {
   const [marketMenuOpen, setMarketMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState<DashboardPage>('hub');
+  const [mobileNavigationTab, setMobileNavigationTab] = useState<MobileNavigationTab>('home');
+  useEffect(() => {
+    if (currentPage === 'cashier') setMobileNavigationTab('wallet');
+    else if (currentPage === 'support') setMobileNavigationTab('support');
+    else if (currentPage === 'settings') setMobileNavigationTab('profile');
+    else if (currentPage === 'hub' && mobileNavigationTab !== 'trade') setMobileNavigationTab('home');
+  }, [currentPage, mobileNavigationTab]);
   const tradeCounter = useRef(0);
   const openingTradeRef = useRef(false);
   const aiTradeSessionRef = useRef<AiTradeSession | null>(null);
@@ -2632,32 +2644,60 @@ export function MarketPilotDashboard() {
           <a className="brand-link" href="#" aria-label={`${brandName} dashboard`}>
             <span className="brand-mark"><Activity size={20} strokeWidth={2.2} /></span>
             <span className="brand-copy">
-              <strong>{brandName}</strong>
+              <strong className="brand-wordmark"><span>QUICKTRADE</span><em>OPTIONS</em></strong>
             </span>
           </a>
         </div>
         <nav className="main-nav" aria-label="Main navigation">
           <button
             type="button"
-            className={`nav-link${currentPage === 'hub' ? ' active' : ''}`}
-            onClick={() => setCurrentPage('hub')}
+            className={`nav-link${currentPage === 'hub' && mobileNavigationTab === 'home' ? ' active' : ''}`}
+            onClick={() => {
+              setCurrentPage('hub');
+              setMobileNavigationTab('home');
+            }}
           >
-            Traders Hub
+            Home
           </button>
-          <a className="nav-link" href="#statistics" onClick={() => setCurrentPage('hub')}>Markets</a>
-          <a className="nav-link" href="#trade" onClick={() => setCurrentPage('hub')}>Trade</a>
+          <button
+            type="button"
+            className={`nav-link${currentPage === 'hub' && mobileNavigationTab === 'trade' ? ' active' : ''}`}
+            onClick={() => {
+              setCurrentPage('hub');
+              setMobileNavigationTab('trade');
+              window.setTimeout(() => document.getElementById('trade')?.scrollIntoView({ behavior: 'smooth' }), 0);
+            }}
+          >
+            Trade
+          </button>
           <button
             type="button"
             className={`nav-link${currentPage === 'cashier' ? ' active' : ''}`}
-            onClick={() => setCurrentPage('cashier')}
+            onClick={() => {
+              setCurrentPage('cashier');
+              setMobileNavigationTab('wallet');
+            }}
           >
-            Cashier
+            Wallet
+          </button>
+          <button
+            type="button"
+            className={`nav-link${currentPage === 'support' ? ' active' : ''}`}
+            onClick={() => {
+              setCurrentPage('support');
+              setMobileNavigationTab('support');
+            }}
+          >
+            Support
           </button>
           {authUser && (
             <button
               type="button"
               className={`nav-link${currentPage === 'referrals' ? ' active' : ''}`}
-              onClick={() => setCurrentPage('referrals')}
+              onClick={() => {
+                setCurrentPage('referrals');
+                setMobileNavigationTab('profile');
+              }}
             >
               Refer &amp; Earn
             </button>
@@ -2666,9 +2706,12 @@ export function MarketPilotDashboard() {
             <button
               type="button"
               className={`nav-link${currentPage === 'settings' ? ' active' : ''}`}
-              onClick={() => setCurrentPage('settings')}
+              onClick={() => {
+                setCurrentPage('settings');
+                setMobileNavigationTab('profile');
+              }}
             >
-              Settings
+              Profile
             </button>
           )}
         </nav>
@@ -2757,6 +2800,11 @@ export function MarketPilotDashboard() {
                   aria-current={currentPage === page ? 'page' : undefined}
                   onClick={() => {
                     setCurrentPage(page);
+                    setMobileNavigationTab(
+                      page === 'cashier' ? 'wallet' :
+                        page === 'support' ? 'support' :
+                          page === 'settings' ? 'profile' : 'home',
+                    );
                     setMobileMenuOpen(false);
                   }}
                 >
@@ -2821,6 +2869,48 @@ export function MarketPilotDashboard() {
         </div>
       )}
 
+      {currentPage === 'support' && (
+        <section className="page-content support-page" aria-labelledby="support-title">
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">QUICKTRADE OPTIONS</p>
+              <h1 id="support-title">Support</h1>
+              <p className="heading-subtitle">Choose the area you need help with. Your balances and transaction records remain linked to your account.</p>
+            </div>
+          </div>
+          <div className="support-card-grid">
+            <article className="support-card">
+              <span className="support-card-icon"><BarChart3 size={18} aria-hidden="true" /></span>
+              <h2>Trading &amp; markets</h2>
+              <p>Check live market availability and contract choices in the trading workspace.</p>
+              <button type="button" onClick={() => {
+                setCurrentPage('hub');
+                setMobileNavigationTab('trade');
+                window.setTimeout(() => document.getElementById('trade')?.scrollIntoView({ behavior: 'smooth' }), 0);
+              }}>Open trading</button>
+            </article>
+            <article className="support-card">
+              <span className="support-card-icon"><Wallet size={18} aria-hidden="true" /></span>
+              <h2>Wallet &amp; payments</h2>
+              <p>Review your wallet balance, payment status, and account transaction history.</p>
+              <button type="button" onClick={() => {
+                setCurrentPage('cashier');
+                setMobileNavigationTab('wallet');
+              }}>Open wallet</button>
+            </article>
+            <article className="support-card">
+              <span className="support-card-icon"><UserRound size={18} aria-hidden="true" /></span>
+              <h2>Account settings</h2>
+              <p>Manage your profile and account preferences from your signed-in workspace.</p>
+              <button type="button" onClick={() => {
+                setCurrentPage('settings');
+                setMobileNavigationTab('profile');
+              }}>Open profile</button>
+            </article>
+          </div>
+        </section>
+      )}
+
       {currentPage === 'referrals' && <ReferralPage userId={authUser?.id ?? null} />}
 
       {currentPage === 'cashier' && (
@@ -2843,18 +2933,17 @@ export function MarketPilotDashboard() {
             >
               <div className="cashier-wallet-heading">
                 <div className="cashier-wallet-heading-left">
-                  {!cashierWalletIsDemo && (
                     <Image
                       className="cashier-wallet-image"
                       src="/real-account-us.png"
-                      alt="United States flag"
+                      alt="United States flag for the USD account"
                       width={34}
                       height={34}
                     />
-                  )}
-                  <span className={`cashier-wallet-badge${cashierWalletIsDemo ? ' is-demo' : ' is-real'}`}>
-                    {cashierWalletIsDemo ? 'STARTER' : 'REAL'}
-                  </span>
+                    <span className="cashier-wallet-currency">USD · United States</span>
+                    <span className={`cashier-wallet-badge${cashierWalletIsDemo ? ' is-demo' : ' is-real'}`}>
+                      {cashierWalletIsDemo ? 'STARTER' : 'REAL'}
+                    </span>
                 </div>
                 <span className="cashier-active-label">ACTIVE</span>
               </div>
@@ -3462,6 +3551,65 @@ export function MarketPilotDashboard() {
           </aside>
         </div>
       </div>
+      <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+        <button
+          type="button"
+          className={currentPage === 'hub' && mobileNavigationTab === 'home' ? 'is-active' : ''}
+          aria-current={currentPage === 'hub' && mobileNavigationTab === 'home' ? 'page' : undefined}
+          onClick={() => {
+            setMobileNavigationTab('home');
+            setCurrentPage('hub');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <Home size={18} aria-hidden="true" /><span>Home</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'hub' && mobileNavigationTab === 'trade' ? 'is-active' : ''}
+          aria-current={currentPage === 'hub' && mobileNavigationTab === 'trade' ? 'page' : undefined}
+          onClick={() => {
+            setMobileNavigationTab('trade');
+            setCurrentPage('hub');
+            window.setTimeout(() => document.getElementById('trade')?.scrollIntoView({ behavior: 'smooth' }), 0);
+          }}
+        >
+          <BarChart3 size={18} aria-hidden="true" /><span>Trade</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'cashier' ? 'is-active' : ''}
+          aria-current={currentPage === 'cashier' ? 'page' : undefined}
+          onClick={() => {
+            setMobileNavigationTab('wallet');
+            setCurrentPage('cashier');
+          }}
+        >
+          <Wallet size={18} aria-hidden="true" /><span>Wallet</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'support' ? 'is-active' : ''}
+          aria-current={currentPage === 'support' ? 'page' : undefined}
+          onClick={() => {
+            setMobileNavigationTab('support');
+            setCurrentPage('support');
+          }}
+        >
+          <LifeBuoy size={18} aria-hidden="true" /><span>Support</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'settings' ? 'is-active' : ''}
+          aria-current={currentPage === 'settings' ? 'page' : undefined}
+          onClick={() => {
+            setMobileNavigationTab('profile');
+            setCurrentPage('settings');
+          }}
+        >
+          <UserRound size={18} aria-hidden="true" /><span>Profile</span>
+        </button>
+      </nav>
       {currentPage === 'hub' && renderContractActions('floating')}
     </main>
   );
