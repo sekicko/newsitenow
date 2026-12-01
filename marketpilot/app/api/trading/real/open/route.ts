@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
   const barrier = body.barrier;
   const barrierValue = typeof barrier === 'number' ? barrier : null;
   const duration = body.duration;
+  const durationUnit = body.durationUnit === undefined ? 't' : body.durationUnit;
   const stake = body.stake;
   const entryPrice = body.entryPrice;
   const entryPipSize = body.entryPipSize;
@@ -45,15 +46,21 @@ export async function POST(request: NextRequest) {
       barrierValue >= (contractType === 'DIGITUNDER' ? 1 : 0) &&
       barrierValue <= (contractType === 'DIGITOVER' ? 8 : 9)
     : barrier === null;
+  const isTimedRiseFall = (contractType === 'CALL' || contractType === 'PUT') &&
+    (durationUnit === 's' || durationUnit === 'm');
+  const validDuration = typeof duration === 'number' &&
+    Number.isInteger(duration) &&
+    (isTimedRiseFall
+      ? duration >= 1 && duration <= 60
+      : durationUnit === 't' &&
+        duration >= (contractType === 'CALL' || contractType === 'PUT' ? 10 : 1) &&
+        duration <= (contractType === 'CALL' || contractType === 'PUT' ? 30 : 15));
 
   if (
     !symbol ||
     !supportedContract ||
     !validBarrier ||
-    typeof duration !== 'number' ||
-    !Number.isInteger(duration) ||
-    duration < (contractType === 'CALL' || contractType === 'PUT' ? 10 : 1) ||
-    duration > (contractType === 'CALL' || contractType === 'PUT' ? 30 : 15) ||
+    !validDuration ||
     typeof stake !== 'number' ||
     !Number.isFinite(stake) ||
     stake < 0.35 ||
@@ -97,7 +104,7 @@ export async function POST(request: NextRequest) {
   const entryDigit = getMarketPilotTickDigit(entryTick);
   try {
     const admin = getSupabaseAdminClient();
-    const { data, error } = await admin.rpc('marketpilot_open_real_simulated_trade', {
+    const openArgs = {
       p_user_id: user.id,
       p_trade_id: tradeId,
       p_symbol: symbol.symbol,
@@ -110,7 +117,13 @@ export async function POST(request: NextRequest) {
       p_entry_pip_size: entryTick.pipSize,
       p_entry_digit: entryDigit,
       p_entry_epoch: entryTick.epoch,
-    });
+    };
+    const { data, error } = isTimedRiseFall
+      ? await admin.rpc('marketpilot_open_real_timed_trade', {
+        ...openArgs,
+        p_duration_unit: durationUnit,
+      })
+      : await admin.rpc('marketpilot_open_real_simulated_trade', openArgs);
     if (error) {
       if (error.message.includes('Insufficient wallet balance')) {
         return NextResponse.json({ error: 'The selected wallet does not have enough balance for this stake.' }, { status: 409 });
@@ -118,7 +131,9 @@ export async function POST(request: NextRequest) {
       console.error('Real simulated trade could not be opened.', error.message);
       if (error.code === 'PGRST202' || error.code === '42883') {
         return NextResponse.json({
-          error: 'Real wallet trading is not configured in Supabase. Apply the required database migration.',
+          error: isTimedRiseFall
+            ? 'Timed Rise/Fall trading is not configured in Supabase. Apply migration 20261130000300_marketpilot_time_based_rise_fall_durations.sql.'
+            : 'Real wallet trading is not configured in Supabase. Apply the required database migration.',
         }, { status: 503 });
       }
       if (error.code === '42501') {
@@ -145,6 +160,14 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Real simulated trade route failed.', error);
+    if (
+      error instanceof Error &&
+      error.message.includes('Set SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY')
+    ) {
+      return NextResponse.json({
+        error: 'Real wallet trading requires SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY in the server environment. Configure it and restart the app.',
+      }, { status: 503 });
+    }
     return NextResponse.json({ error: 'The Real wallet trade could not be opened. Try again.' }, { status: 503 });
   }
 }

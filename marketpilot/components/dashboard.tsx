@@ -27,6 +27,7 @@ import {
   CONTRACT_LABELS,
   CONTRACT_TYPES,
   VOLATILITY_SYMBOLS,
+  findDurationExpiryTick,
   getLastDigit,
   getMarketPilotTickDigit,
   parseContractDuration,
@@ -35,6 +36,7 @@ import {
   type AvailableContract,
   type MarketTick,
   type PracticeKind,
+  type TradeDurationUnit,
 } from '@/lib/market-data';
 import { scoreMarketSignal } from '@/lib/market-scanner';
 import { getSimulatedContractPayout, type PracticeTrade } from '@/lib/practice';
@@ -205,7 +207,9 @@ function parseStoredTrade(value: unknown, entrySerial: number): PracticeTrade | 
     elapsed === null ||
     (outcomeSource !== 'market_data' && outcomeSource !== 'local_simulation') ||
     (outcomeSource === 'local_simulation' && row.account_type !== 'real') ||
-    typeof row.duration_unit !== 'string'
+    (row.duration_unit !== 't' && row.duration_unit !== 's' && row.duration_unit !== 'm') ||
+    (row.duration_unit !== 't' &&
+      (!['CALL', 'PUT'].includes(row.contract_type) || !Number.isInteger(duration) || duration > 60))
   ) return null;
 
   const barrier = row.barrier === null ? null : storedNumber(row.barrier);
@@ -391,11 +395,15 @@ function TradeHistoryPanel({
 export function MarketPilotDashboard() {
   const market = useMarketData();
   const [authUser, setAuthUser] = useState<User | null>(null);
-  const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
   const [kind, setKind] = useState<PracticeKind>('over-under');
   const [contractType, setContractType] = useState(contractDefaults['over-under']);
   const [digit, setDigit] = useState('3');
   const [duration, setDuration] = useState('5');
+  const [riseFallDurationUnit, setRiseFallDurationUnit] = useState<'s' | 'm'>('s');
   const [stake, setStake] = useState('1');
   const [quote, setQuote] = useState<PracticeQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -617,16 +625,23 @@ export function MarketPilotDashboard() {
     () => market.contracts.filter(supportsTickDuration),
     [market.contracts],
   );
+  const selectableContracts = useMemo(
+    () => kind === 'rise-fall'
+      ? market.contracts.filter((contract) => contract.contract_type === 'CALL' || contract.contract_type === 'PUT')
+      : tickContracts,
+    [kind, market.contracts, tickContracts],
+  );
   const availableChoices = useMemo(
-    () => contractTypes.filter((type) => tickContracts.some((contract) => contract.contract_type === type)),
-    [contractTypes, tickContracts],
+    () => contractTypes.filter((type) => selectableContracts.some((contract) => contract.contract_type === type)),
+    [contractTypes, selectableContracts],
   );
   const selectedContractType = availableChoices.includes(contractType)
     ? contractType
     : availableChoices[0] ?? contractType;
-  const contractInfo = tickContracts.find((contract) => contract.contract_type === selectedContractType);
+  const contractInfo = selectableContracts.find((contract) => contract.contract_type === selectedContractType);
+  const durationUnit: TradeDurationUnit = kind === 'rise-fall' ? riseFallDurationUnit : 't';
   const durationLimits = kind === 'rise-fall'
-    ? { min: 10, max: 30, unit: 't' }
+    ? { min: 1, max: 60, unit: riseFallDurationUnit }
     : { min: 1, max: 15, unit: 't' };
   const digitValue = Number(digit);
   const digitIsValid = digit.trim() !== '' && Number.isInteger(digitValue) && digitValue >= 0 && digitValue <= 9;
@@ -634,12 +649,13 @@ export function MarketPilotDashboard() {
     ? ''
     : 'Digit must be between 0 and 9.';
   const durationValue = Number(duration);
+  const durationUnitLabel = durationUnit === 't' ? 'ticks' : durationUnit === 's' ? 'seconds' : 'minutes';
   const durationError = duration.trim() === ''
     ? ''
     : !Number.isInteger(durationValue)
-      ? 'Duration must be a whole number of ticks.'
+      ? `Duration must be a whole number of ${durationUnitLabel}.`
       : durationValue < durationLimits.min || durationValue > durationLimits.max
-        ? `Duration for ${kindLabels[kind]} must be between ${durationLimits.min} and ${durationLimits.max} ticks.`
+        ? `Duration for ${kindLabels[kind]} must be between ${durationLimits.min} and ${durationLimits.max} ${durationUnitLabel}.`
         : '';
   const durationIsValid = duration.trim() !== '' && durationError === '';
   const stakeValue = Number(stake);
@@ -670,45 +686,6 @@ export function MarketPilotDashboard() {
     aiMultiplier.trim() !== '' &&
     Number.isFinite(aiMultiplierValue) &&
     aiMultiplierValue >= 1.01;
-  const aiContractIsSupported = tickContracts.some((contract) => contract.contract_type === aiContractType);
-  const aiTradeDuration = aiContractType === 'CALL' || aiContractType === 'PUT' ? 10 : 1;
-  const aiPayout = aiStakeIsValid
-    ? getSimulatedContractPayout(aiContractType, aiHasDigitBarrier ? aiDigitValue : null, aiStakeValue)
-    : null;
-  const aiTradeIsReady = !!authUser &&
-    !!walletBalances &&
-    !walletLoading &&
-    !walletError &&
-    market.connectionState === 'connected' &&
-    !!latestLiveTick &&
-    !!selectedMarket?.exchangeOpen &&
-    !selectedMarket.suspended &&
-    aiContractIsSupported &&
-    aiRiskLimitsAreValid &&
-    (!aiHasDigitBarrier || aiDigitIsValid) &&
-    aiPayout !== null &&
-    aiStakeValue <= (walletBalances?.[activeWallet] ?? 0) &&
-    !openingTrade;
-  let aiTradeUnavailableReason = '';
-  if (!authUser) aiTradeUnavailableReason = 'Sign in to start auto trading.';
-  else if (walletLoading) aiTradeUnavailableReason = 'Waiting for wallet balances to load.';
-  else if (walletError) aiTradeUnavailableReason = walletError;
-  else if (!walletBalances) aiTradeUnavailableReason = 'Wallet balances are unavailable.';
-  else if (market.connectionState !== 'connected' || !latestLiveTick) {
-    aiTradeUnavailableReason = 'Waiting for a live market connection and fresh tick.';
-  } else if (!selectedMarket?.exchangeOpen || selectedMarket.suspended) {
-    aiTradeUnavailableReason = 'The selected market is closed or suspended.';
-  } else if (!aiContractIsSupported) {
-    aiTradeUnavailableReason = 'This contract is unavailable for the selected market.';
-  } else if (!aiRiskLimitsAreValid || (aiHasDigitBarrier && !aiDigitIsValid)) {
-    aiTradeUnavailableReason = '';
-  } else if (aiPayout === null) {
-    aiTradeUnavailableReason = 'A payout is unavailable for these settings.';
-  } else if (aiStakeValue > (walletBalances?.[activeWallet] ?? 0)) {
-    aiTradeUnavailableReason = 'The selected wallet does not have enough balance for the base stake.';
-  } else if (openingTrade) {
-    aiTradeUnavailableReason = 'Another trade is being submitted.';
-  }
   const safeDuration = durationIsValid ? durationValue : durationLimits.min;
   const alternativeContractType = contractTypes.find((type) => type !== selectedContractType) ?? null;
   const alternativeDurationLimits = durationLimits;
@@ -1203,11 +1180,18 @@ export function MarketPilotDashboard() {
     if (!market.tickEvents.length) return;
     setTrades((previous) => previous.map((trade) => {
       if (trade.status !== 'Open') return trade;
-      const ticksAfterEntry = market.tickEvents.filter(({ serial, tick }) => (
-        serial > trade.entrySerial &&
+      const relevantTicks = market.tickEvents.filter(({ serial, tick }) => (
+        (trade.durationUnit === 't' ? serial > trade.entrySerial : tick.epoch > trade.entryEpoch) &&
         tick.symbol === trade.symbol
       ));
-      const elapsed = Math.min(ticksAfterEntry.length, trade.duration);
+      const latestTick = relevantTicks.at(-1)?.tick;
+      const elapsed = trade.durationUnit === 't'
+        ? Math.min(relevantTicks.length, trade.duration)
+        : Math.min(
+          trade.duration,
+          Math.floor(Math.max(0, (latestTick?.epoch ?? trade.entryEpoch) - trade.entryEpoch) /
+            (trade.durationUnit === 'm' ? 60 : 1)),
+        );
       if (!elapsed || elapsed === trade.elapsed) return trade;
       return { ...trade, elapsed };
     }));
@@ -1223,11 +1207,14 @@ export function MarketPilotDashboard() {
       ) continue;
 
       const ticksAfterEntry = market.tickEvents.filter(({ serial, tick }) => (
-        serial > trade.entrySerial &&
+        (trade.durationUnit === 't' ? serial > trade.entrySerial : tick.epoch > trade.entryEpoch) &&
         tick.symbol === trade.symbol
       ));
+      const ticksForSettlement = ticksAfterEntry.map(({ tick }) => tick);
       const exitTick = settlementExitTicksRef.current.get(settlementKey)
-        ?? ticksAfterEntry[trade.duration - 1]?.tick;
+        ?? (trade.durationUnit === 't'
+          ? ticksForSettlement[trade.duration - 1]
+          : findDurationExpiryTick(ticksForSettlement, trade.entryEpoch, trade.duration, trade.durationUnit));
       if (!exitTick) continue;
       settlementExitTicksRef.current.set(settlementKey, exitTick);
 
@@ -1247,11 +1234,6 @@ export function MarketPilotDashboard() {
                 tradeId: trade.id,
                 symbol: trade.symbol,
                 entryEpoch: trade.entryEpoch,
-                exitTick: {
-                  quote: exitTick.quote,
-                  pipSize: exitTick.pipSize,
-                  epoch: exitTick.epoch,
-                },
               }),
             });
             const responseData: unknown = await response.json();
@@ -1289,16 +1271,49 @@ export function MarketPilotDashboard() {
             settledExitDigit = exitDigit;
             resultData = responseData;
           } else {
-            const { data, error } = await supabase.rpc('marketpilot_settle_demo_practice_trade', {
-              p_trade_id: trade.id,
-              p_account_type: trade.accountType,
-              p_exit_price: exitTick.quote,
-              p_exit_pip_size: exitTick.pipSize,
-              p_exit_digit: getLastDigit(exitTick),
-              p_exit_epoch: exitTick.epoch,
+            const response = await fetch('/api/trading/demo/settle', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tradeId: trade.id,
+                symbol: trade.symbol,
+                entryEpoch: trade.entryEpoch,
+              }),
             });
-            if (error) throw new Error(`Supabase could not settle this trade: ${error.message}`);
-            resultData = data;
+            const responseData: unknown = await response.json();
+            if (!response.ok) {
+              const errorMessage = isRecord(responseData) && typeof responseData.error === 'string'
+                ? responseData.error
+                : 'The Demo wallet trade could not be settled. It will retry automatically.';
+              throw new Error(errorMessage);
+            }
+            if (!isRecord(responseData)) {
+              throw new Error('The Demo wallet returned invalid settlement details.');
+            }
+            if (responseData.status === 'open') return;
+            const exitPrice = storedNumber(responseData.exitPrice);
+            const exitPipSize = storedNumber(responseData.exitPipSize);
+            const exitDigit = storedNumber(responseData.exitDigit);
+            const exitEpoch = storedNumber(responseData.exitEpoch);
+            if (
+              exitPrice === null ||
+              exitPipSize === null ||
+              exitDigit === null ||
+              !Number.isInteger(exitDigit) ||
+              exitDigit < 0 ||
+              exitDigit > 9 ||
+              exitEpoch === null
+            ) {
+              throw new Error('The Demo wallet returned incomplete settlement details.');
+            }
+            settledExitTick = {
+              symbol: trade.symbol,
+              quote: exitPrice,
+              pipSize: exitPipSize,
+              epoch: exitEpoch,
+            };
+            settledExitDigit = exitDigit;
+            resultData = responseData;
           }
 
           let settlement = parseSettlementResult(resultData);
@@ -1619,7 +1634,9 @@ export function MarketPilotDashboard() {
     tradeQuote = quote,
     options?: { barrier?: number | null; duration?: number; entryTick?: MarketTick; autoSessionId?: string },
   ): Promise<string | null> => {
-    const tradeContract = tickContracts.find((contract) => contract.contract_type === type);
+    const tradeDurationUnit: TradeDurationUnit = options ? 't' : durationUnit;
+    const eligibleContracts = options ? tickContracts : selectableContracts;
+    const tradeContract = eligibleContracts.find((contract) => contract.contract_type === type);
     const hasDigitBarrier = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(type);
     const entryTickCandidate = options?.entryTick ?? latestLiveTick;
     const tradeMarket = entryTickCandidate
@@ -1647,7 +1664,7 @@ export function MarketPilotDashboard() {
     else if (!tradeQuote) openingError = 'A payout quote is unavailable.';
     else if (!tradeMarket?.exchangeOpen || tradeMarket.suspended) {
       openingError = 'The selected market is closed or suspended.';
-    } else if (!tradeContract || !tickContracts.some((contract) => contract.contract_type === type)) {
+    } else if (!tradeContract || !eligibleContracts.some((contract) => contract.contract_type === type)) {
       openingError = 'This contract is unavailable for the selected market.';
     } else if (!authUser) openingError = 'Sign in before placing an automatic trade.';
     else if (!walletBalances || walletLoading || walletError) {
@@ -1694,6 +1711,7 @@ export function MarketPilotDashboard() {
             contractType: type,
             barrier: hasDigitBarrier ? barrier : null,
             duration: tradeDuration,
+            durationUnit: tradeDurationUnit,
             stake: tradeQuote.askPrice,
             entryPrice: entryTick.quote,
             entryPipSize: entryTick.pipSize,
@@ -1743,7 +1761,8 @@ export function MarketPilotDashboard() {
           throw new Error('The saved entry digit does not match the MarketPilot tick digit.');
         }
       } else {
-        const { data, error } = await getSupabaseBrowserClient().rpc('marketpilot_open_practice_trade', {
+        const rpc = getSupabaseBrowserClient();
+        const openArgs = {
           p_trade_id: tradeId,
           p_account_type: tradeAccount,
           p_symbol: tradeMarket.symbol,
@@ -1756,10 +1775,22 @@ export function MarketPilotDashboard() {
           p_entry_pip_size: entryTick.pipSize,
           p_entry_digit: getLastDigit(entryTick),
           p_entry_epoch: entryTick.epoch,
-        });
+        };
+        const { data, error } = tradeDurationUnit === 't'
+          ? await rpc.rpc('marketpilot_open_practice_trade', openArgs)
+          : await rpc.rpc('marketpilot_open_timed_practice_trade', {
+            ...openArgs,
+            p_duration_unit: tradeDurationUnit,
+          });
         if (error) {
           if (error.message.includes('Insufficient wallet balance')) {
             throw new Error('The selected wallet does not have enough balance for this stake.');
+          }
+          if (
+            tradeDurationUnit !== 't' &&
+            (error.code === 'PGRST202' || error.code === '42883')
+          ) {
+            throw new Error('Timed Rise/Fall trading is not configured in Supabase. Apply migration 20261130000300_marketpilot_time_based_rise_fall_durations.sql.');
           }
           throw new Error('The wallet could not open this trade. Check the wallet migration and try again.');
         }
@@ -1788,7 +1819,7 @@ export function MarketPilotDashboard() {
         contractLabel: `${typeLabel}${hasDigitBarrier ? ` ${barrier}` : ''}`,
         barrier: hasDigitBarrier ? barrier : null,
         duration: tradeDuration,
-        durationUnit: 't',
+        durationUnit: tradeDurationUnit,
         stake: tradeQuote.askPrice,
         quotedPayout: payout,
         entryPrice: entryTick.quote,
@@ -1817,22 +1848,21 @@ export function MarketPilotDashboard() {
     }
   };
 
-  const startAiTrading = (signal?: AiMarketSignal) => {
-    const symbol = signal?.symbol ?? market.selectedSymbol;
-    const contractType = signal?.contractType ?? aiContractType;
-    const barrier = signal
-      ? ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(signal.contractType)
-        ? signal.digit
-        : null
-      : aiHasDigitBarrier
-        ? aiDigitValue
-        : null;
+  const startAiTrading = (signal: AiMarketSignal) => {
+    if (signal.samples < 1) {
+      setAiTradeMessage('The deep scan found no recent observations for this signal. Scan again after live ticks arrive.');
+      return;
+    }
+    const symbol = signal.symbol;
+    const contractType = signal.contractType;
+    const barrier = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType)
+      ? signal.digit
+      : null;
     const selectedChoice = aiContractChoices.find((choice) => choice.type === contractType);
     const targetMarket = market.symbols.find((item) => item.symbol === symbol);
     const targetTick = [...market.liveTicks].reverse().find((tick) => tick.symbol === symbol);
-    const contractIsAvailable = signal
-      ? aiScanRows.some((row) => row.symbol === signal.symbol && row.status === 'complete')
-      : aiContractIsSupported;
+    const contractIsAvailable = !!selectedChoice &&
+      aiScanRows.some((row) => row.symbol === symbol && row.status === 'complete');
     const payout = getSimulatedContractPayout(contractType, barrier, aiStakeValue);
     const unavailableReason = !authUser
       ? 'Sign in to start auto trading.'
@@ -1843,7 +1873,7 @@ export function MarketPilotDashboard() {
           : !targetMarket?.exchangeOpen || targetMarket.suspended
             ? 'The recommended market is closed or suspended.'
             : !contractIsAvailable
-              ? 'The recommended contract is no longer available.'
+              ? 'The scanned contract is no longer available.'
               : !aiRiskLimitsAreValid
                 ? 'Check the stake, take-profit, stop-loss, and multiplier settings.'
                 : payout === null
@@ -1858,27 +1888,15 @@ export function MarketPilotDashboard() {
       return;
     }
 
-    if (signal && selectedChoice) {
-      const minDuration = selectedChoice.kind === 'rise-fall' ? 10 : 1;
-      const maxDuration = selectedChoice.kind === 'rise-fall' ? 30 : 15;
-      const currentDuration = Number(duration);
-      const loadedDuration = Number.isInteger(currentDuration) &&
-        currentDuration >= minDuration &&
-        currentDuration <= maxDuration
-        ? currentDuration
-        : minDuration;
-      market.setSelectedSymbol(signal.symbol);
-      setKind(selectedChoice.kind);
-      setContractType(signal.contractType);
-      setAiContractType(signal.contractType);
-      setAiPredictionDigit(String(signal.digit));
-      setDigit(String(signal.digit));
-      setDuration(String(loadedDuration));
-      setStake(aiStake);
-      setLoadedSignalMessage('');
-    }
-
-    if (!symbol || !selectedChoice || !targetTick || payout === null) return;
+    if (!selectedChoice || !targetTick || payout === null) return;
+    market.setSelectedSymbol(signal.symbol);
+    setKind(selectedChoice.kind);
+    setContractType(signal.contractType);
+    setAiContractType(signal.contractType);
+    setAiPredictionDigit(String(signal.digit));
+    setDigit(String(signal.digit));
+    setStake(aiStake);
+    setLoadedSignalMessage('');
     const session: AiTradeSession = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       accountType: activeWallet,
@@ -1897,7 +1915,7 @@ export function MarketPilotDashboard() {
     };
     setAiContractType(contractType);
     setContractType(contractType);
-    setDigit(String(signal?.digit ?? aiDigitValue));
+    setDigit(String(signal.digit));
     setDuration(String(contractType === 'CALL' || contractType === 'PUT' ? 10 : 1));
     aiTradeSessionRef.current = session;
     setAiTradeSession(session);
@@ -2044,7 +2062,7 @@ export function MarketPilotDashboard() {
         ? recommendation.dominantDigitWins === false
           ? 'No scanned market had its most frequent digit on the selected contract’s winning side. This is the highest observed hit-rate fallback, not a guaranteed winning signal.'
           : recommendation.dominantDigitWins === true
-            ? 'The recommended digit/barrier puts a most-frequent recent digit on the selected contract’s winning side. Historical results cannot guarantee the next outcome.'
+            ? ''
             : 'This Rise/Fall signal is ranked from recent observed price moves. Historical results cannot guarantee the next outcome.'
         : 'No recent ticks are available for this market. Signal is based on contract availability; treat it as unverified until live data arrives.');
     } finally {
@@ -2336,7 +2354,7 @@ export function MarketPilotDashboard() {
           )}
           <section className="ai-scanner" aria-label="Volatility market scan results">
             <p className="ai-trader-description">
-              Scan all open volatility indices for the selected contract. Scores are recent historical outcomes, not future odds; recommendations rotate between markets when alternatives are available.
+              Deep scan every open volatility index for the selected contract. Scores are recent historical outcomes, not future odds; recommendations rotate between markets when alternatives are available.
             </p>
             <button
               type="button"
@@ -2383,14 +2401,17 @@ export function MarketPilotDashboard() {
             )}
             <button
               type="button"
-              className="ai-trader-start"
+              className={aiTradeSession ? 'ai-trader-stop' : 'ai-trader-start'}
               onClick={() => {
-                if (!aiSignal) return;
-                startAiTrading(aiSignal);
+                if (aiTradeSession) {
+                  stopAiTrading();
+                } else if (aiSignal) {
+                  startAiTrading(aiSignal);
+                }
               }}
-              disabled={!aiSignal || !!aiTradeSession}
+              disabled={!aiTradeSession && (!aiSignal || aiSignal.samples < 1)}
             >
-              Load and Trade
+              {aiTradeSession ? 'Stop Auto Trading' : 'Load and Run'}
             </button>
             {aiScanMessage && <p className="ai-trader-message" role="status">{aiScanMessage}</p>}
           </section>
@@ -2445,12 +2466,6 @@ export function MarketPilotDashboard() {
               Use a stake of at least $0.35, positive profit and loss limits, and a multiplier of at least 1.01×.
             </p>
           )}
-          {!aiTradeSession && !aiTradeIsReady && aiTradeUnavailableReason && (
-            <p className="ai-trader-message" role="status">{aiTradeUnavailableReason}</p>
-          )}
-          <p className="ai-trader-description">
-            Auto trading submits repeated trades using these settings until the take-profit or stop-loss limit is reached. The signal button starts trading on its recommended market and contract.
-          </p>
           {aiTradeSession && (
             <div className="ai-trader-status" role="status">
               <span>{aiTradeSession.pending
@@ -2465,20 +2480,6 @@ export function MarketPilotDashboard() {
             </div>
           )}
           {aiTradeMessage && <p className="ai-trader-message" role="status">{aiTradeMessage}</p>}
-          {aiTradeSession ? (
-            <button type="button" className="ai-trader-stop" onClick={() => stopAiTrading()}>
-              Stop Auto Trading
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="ai-trader-start"
-              onClick={() => startAiTrading()}
-              disabled={!aiTradeIsReady}
-            >
-              Start Auto Trading
-            </button>
-          )}
         </section>
       ) : (
         <>
@@ -3397,17 +3398,29 @@ export function MarketPilotDashboard() {
                 )}
                 <div className="form-field">
                   <label htmlFor="duration">Duration</label>
-                  <div className="input-suffix">
+                  <div className={kind === 'rise-fall' ? 'input-suffix duration-control' : 'input-suffix'}>
                     <input
                       id="duration"
                       type="number"
+                      min={durationLimits.min}
+                      max={durationLimits.max}
                       step="1"
                       value={duration}
                       aria-invalid={durationError !== ''}
                       onChange={(event) => setDuration(event.target.value)}
                       disabled={!contractInfo}
                     />
-                    <span>{durationLimits.unit}</span>
+                    {kind === 'rise-fall' ? (
+                      <select
+                        aria-label="Rise/Fall duration unit"
+                        value={riseFallDurationUnit}
+                        onChange={(event) => setRiseFallDurationUnit(event.target.value === 'm' ? 'm' : 's')}
+                        disabled={!contractInfo}
+                      >
+                        <option value="s">Seconds</option>
+                        <option value="m">Minutes</option>
+                      </select>
+                    ) : <span>{durationLimits.unit}</span>}
                   </div>
                 </div>
                 <div className="form-field">
