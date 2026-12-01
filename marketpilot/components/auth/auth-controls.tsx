@@ -107,11 +107,14 @@ export function AuthControls({
       }).catch((error: unknown) => {
         if (active) setHeaderError(errorText(error, brandName));
       });
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
         if (!active) return;
         const nextUser = session?.user ?? null;
         setUser(nextUser);
         onUserChange(nextUser);
+        if (event === 'SIGNED_IN' && nextUser) {
+          window.dispatchEvent(new Event('demo-activity-login'));
+        }
         if (session?.user) setMode(null);
       });
       return () => {

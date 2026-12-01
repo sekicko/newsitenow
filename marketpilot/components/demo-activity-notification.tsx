@@ -2,39 +2,52 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { VOLATILITY_SYMBOLS } from '@/lib/market-data';
 
-const firstNames = [
-  'Akinyi', 'Amani', 'Achieng', 'Akinyi', 'Amos', 'Atieno', 'Baraka', 'Brian',
-  'Chebet', 'Chepkirui', 'Chinua', 'David', 'Eliud', 'Faith', 'Farida', 'Hassan',
-  'Ian', 'Imani', 'James', 'Jelimo', 'Juma', 'Kamau', 'Kendi', 'Kevin',
-  'Kipchoge', 'Kiptoo', 'Linet', 'Lucy', 'Malaika', 'Mercy', 'Mumbi', 'Mwende',
-  'Naliaka', 'Njeri', 'Njoroge', 'Nyambura', 'Onyango', 'Otieno', 'Peter', 'Wanjiku',
+const maleFirstNames = [
+  'Amani', 'Amos', 'Baraka', 'Brian', 'Daniel', 'David', 'Dennis', 'Eliud',
+  'Evans', 'Hassan', 'Ibrahim', 'James', 'John', 'Juma', 'Kamau', 'Kevin',
+  'Kipchoge', 'Kipkoech', 'Kiprotich', 'Kiptoo', 'Mark', 'Martin', 'Moses', 'Mwangi',
+  'Njoroge', 'Ochieng', 'Okello', 'Omondi', 'Onyango', 'Otieno', 'Peter', 'Sammy',
+  'Samuel', 'Wycliffe', 'Yusuf',
+];
+
+const femaleFirstNames = [
+  'Achieng', 'Aisha', 'Atieno', 'Beatrice', 'Brenda', 'Chebet', 'Chepkemoi', 'Faith',
+  'Fatuma', 'Hellen', 'Irene', 'Janet', 'Jemimah', 'Joy', 'Kendi', 'Linet',
+  'Lucy', 'Mary', 'Mercy', 'Millicent', 'Mumbi', 'Mwende', 'Naliaka', 'Njeri',
+  'Nyambura', 'Purity', 'Rose', 'Wanjiku', 'Wanjiru', 'Zawadi', 'Adhiambo', 'Akinyi',
+  'Malaika', 'Neema', 'Wairimu',
 ];
 
 const surnames = [
-  'Abdi', 'Adhiambo', 'Akinyi', 'Barasa', 'Chebet', 'Cheruiyot', 'Githinji', 'Hassan',
-  'Juma', 'Kamau', 'Kariuki', 'Kimani', 'Kipchoge', 'Kiptoo', 'Maina', 'Mwangi',
-  'Njoroge', 'Odhiambo', 'Ochieng', 'Okello', 'Otieno', 'Wanjiru', 'Were', 'Yusuf',
+  'Abdi', 'Adhiambo', 'Akinyi', 'Barasa', 'Bett', 'Cheruiyot', 'Chepkwony', 'Gathoni',
+  'Githinji', 'Hassan', 'Juma', 'Karanja', 'Kariuki', 'Kibet', 'Kimani', 'Kipchoge',
+  'Kiptoo', 'Maina', 'Mbugua', 'Muli', 'Mutua', 'Mwangi', 'Ndegwa', 'Njoroge',
+  'Odhiambo', 'Ochieng', 'Okello', 'Omondi', 'Onyango', 'Otieno', 'Wanjiru', 'Were',
+  'Yusuf', 'Koech', 'Kimutai',
 ];
 
-const names = Array.from(new Set(firstNames.flatMap((firstName, firstIndex) =>
-  surnames
-    .map((_, surnameIndex) => surnames[(surnameIndex + firstIndex * 7) % surnames.length])
-    .filter((surname) => surname.toLowerCase() !== firstName.toLowerCase())
-    .map((surname) => `${firstName} ${surname}`),
-)));
+function makeNamePool(firstNames: string[]): string[] {
+  return Array.from(new Set(firstNames.flatMap((firstName, firstIndex) =>
+    surnames
+      .map((_, surnameIndex) => surnames[(surnameIndex + firstIndex * 7) % surnames.length])
+      .filter((surname) => surname.toLowerCase() !== firstName.toLowerCase())
+      .map((surname) => `${firstName} ${surname}`),
+  )));
+}
 
-const intervalMinutes = [5, 7, 9, 12, 15, 12, 9, 6, 3];
+const names = [...makeNamePool(maleFirstNames), ...makeNamePool(femaleFirstNames)];
+
 const minimumAmountCents = 5_627;
 const maximumAmountCents = 80_237;
-const noticeDurationMs = 9_000;
+const repeatIntervalMs = 4 * 60_000;
+const noticeDurationMs = 3_000;
 
 type DemoActivity = {
   type: 'deposit' | 'withdrawal';
   name: string;
+  phone: string;
   amount: string;
-  market: string;
 };
 
 function randomIndex(max: number): number {
@@ -45,43 +58,71 @@ function createDemoActivity(previous?: DemoActivity): DemoActivity {
   let name = names[randomIndex(names.length)];
   while (name === previous?.name) name = names[randomIndex(names.length)];
 
-  let market = VOLATILITY_SYMBOLS[randomIndex(VOLATILITY_SYMBOLS.length)].name;
-  while (market === previous?.market) market = VOLATILITY_SYMBOLS[randomIndex(VOLATILITY_SYMBOLS.length)].name;
-
+  let phoneDigits = '';
+  do {
+    phoneDigits = Math.floor(Math.random() * 100_000_000).toString().padStart(8, '0');
+  } while (phoneDigits.slice(0, 2) === phoneDigits.slice(6));
   const amountCents = minimumAmountCents + randomIndex(maximumAmountCents - minimumAmountCents + 1);
   return {
     type: Math.random() < 0.5 ? 'withdrawal' : 'deposit',
     name,
+    phone: `+254 7${phoneDigits.slice(0, 2)}••••${phoneDigits.slice(6)}`,
     amount: (amountCents / 100).toFixed(2),
-    market,
   };
 }
 
 export function DemoActivityNotification() {
   const [activity, setActivity] = useState<DemoActivity | null>(null);
+  const [topOffset, setTopOffset] = useState(16);
   const activityRef = useRef<DemoActivity | undefined>(undefined);
 
   useEffect(() => {
-    let sequenceIndex = 0;
+    const header = document.querySelector<HTMLElement>('.topbar, .mp-header, .admin-header');
+    const updateTopOffset = () => {
+      setTopOffset(header
+        ? Math.max(16, Math.ceil(header.getBoundingClientRect().bottom + 10))
+        : 16);
+    };
+    updateTopOffset();
+    window.addEventListener('resize', updateTopOffset);
+    window.addEventListener('scroll', updateTopOffset, { passive: true });
+    const resizeObserver = header ? new ResizeObserver(updateTopOffset) : null;
+    if (header) resizeObserver?.observe(header);
+
     let scheduleTimer: number;
     let dismissTimer: number | undefined;
 
-    const scheduleNext = () => {
-      scheduleTimer = window.setTimeout(() => {
-        const nextActivity = createDemoActivity(activityRef.current);
-        activityRef.current = nextActivity;
-        setActivity(nextActivity);
-        dismissTimer = window.setTimeout(() => setActivity(null), noticeDurationMs);
-
-        sequenceIndex = (sequenceIndex + 1) % intervalMinutes.length;
-        scheduleNext();
-      }, intervalMinutes[sequenceIndex] * 60_000);
+    const showNext = () => {
+      if (dismissTimer !== undefined) window.clearTimeout(dismissTimer);
+      const nextActivity = createDemoActivity(activityRef.current);
+      activityRef.current = nextActivity;
+      setActivity(nextActivity);
+      dismissTimer = window.setTimeout(() => setActivity(null), noticeDurationMs);
     };
 
+    const scheduleNext = () => {
+      scheduleTimer = window.setTimeout(() => {
+        showNext();
+        scheduleNext();
+      }, repeatIntervalMs);
+    };
+
+    const handleLogin = () => {
+      showNext();
+      window.clearTimeout(scheduleTimer);
+      scheduleNext();
+    };
+
+    showNext();
     scheduleNext();
+    window.addEventListener('demo-activity-login', handleLogin);
     return () => {
       window.clearTimeout(scheduleTimer);
       if (dismissTimer !== undefined) window.clearTimeout(dismissTimer);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updateTopOffset);
+      window.removeEventListener('scroll', updateTopOffset);
+      window.removeEventListener('demo-activity-login', handleLogin);
     };
   }, []);
 
@@ -92,7 +133,13 @@ export function DemoActivityNotification() {
   const verb = activity.type === 'withdrawal' ? 'withdrew' : 'deposited';
 
   return (
-    <aside className="demo-activity-toast" role="status" aria-live="polite" aria-atomic="true">
+    <aside
+      className="demo-activity-toast"
+      style={{ top: `${topOffset}px` }}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
       <div className="demo-activity-toast__heading">
         <span className="demo-activity-toast__badge">SAMPLE ACTIVITY · SIMULATED</span>
         <button type="button" onClick={dismiss} aria-label="Dismiss sample activity">
@@ -101,7 +148,8 @@ export function DemoActivityNotification() {
       </div>
       <strong className="demo-activity-toast__title">{title}</strong>
       <p className="demo-activity-toast__message">
-        Sample record: {activity.name} {verb} <strong>${activity.amount} USD</strong> on {activity.market}.
+        Sample record: {activity.name} <span className="demo-activity-toast__phone">{activity.phone}</span>{' '}
+        {verb} <strong>${activity.amount} USD</strong>.
       </p>
     </aside>
   );

@@ -2,7 +2,7 @@
 
 This standalone trading dashboard derives its displayed brand from the first label of the request hostname. For example, `extradollar.site` displays `EXTRADOLLAR`, while `mybranding.com` displays `MYBRANDING`. The main project remains unchanged.
 
-The app includes a demo-only activity toast on all pages. It uses generated sample names, amounts, and supported volatility markets, and is explicitly labeled as simulated rather than reporting actual deposits or withdrawals. Notices appear one at a time on a 5, 7, 9, 12, 15, 12, 9, 6, and 3 minute repeating schedule.
+The app includes a demo-only activity dropdown on all pages and wallets. It appears immediately on page load and again after sign-in, fades out after three seconds, and repeats every four minutes. It uses generated sample names, amounts, and Kenyan-format masked phone numbers, and is explicitly labeled as simulated rather than reporting actual deposits or withdrawals.
 
 ## Run locally
 
