@@ -3,11 +3,14 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, Save, UserRound } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
+import { useBrandName } from '@/components/brand-provider';
+import { adaptBrandError } from '@/lib/brand-name';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 type SettingsMessage = { text: string; tone: 'error' | 'success' };
 
 export function AccountSettings({ user }: { user: User }) {
+  const brandName = useBrandName();
   const [fullName, setFullName] = useState(
     typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name : '',
   );
@@ -36,7 +39,9 @@ export function AccountSettings({ user }: { user: User }) {
       } catch (error) {
         if (active) {
           setMessage({
-            text: error instanceof Error ? error.message : 'Account details could not be loaded.',
+            text: error instanceof Error
+              ? adaptBrandError(error.message, brandName)
+              : 'Account details could not be loaded.',
             tone: 'error',
           });
         }
@@ -80,7 +85,9 @@ export function AccountSettings({ user }: { user: User }) {
       setMessage({ text: 'Your account details have been updated.', tone: 'success' });
     } catch (error) {
       setMessage({
-        text: error instanceof Error ? error.message : 'Your account details could not be updated.',
+        text: error instanceof Error
+          ? adaptBrandError(error.message, brandName)
+          : 'Your account details could not be updated.',
         tone: 'error',
       });
     } finally {
@@ -103,7 +110,9 @@ export function AccountSettings({ user }: { user: User }) {
       setMessage({ text: 'Password reset link sent. Check your email to choose a new password.', tone: 'success' });
     } catch (error) {
       setMessage({
-        text: error instanceof Error ? error.message : 'A password reset email could not be sent.',
+        text: error instanceof Error
+          ? adaptBrandError(error.message, brandName)
+          : 'A password reset email could not be sent.',
         tone: 'error',
       });
     } finally {

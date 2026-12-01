@@ -37,10 +37,10 @@ export async function POST(request: NextRequest) {
       .eq('user_id', user.id)
       .maybeSingle();
     if (transactionError) {
-      console.error('MarketPilot payment lookup failed.', transactionError.message);
+      console.error('Payment lookup failed.', transactionError.message);
       if (transactionError.code === '42501') {
         return NextResponse.json({
-          error: 'Supabase is missing server read access for payment transactions. Apply the MarketPilot payment service-role read-grants migration.',
+          error: 'Supabase is missing server read access for payment transactions. Apply the payment service-role read-grants migration.',
         }, { status: 503 });
       }
       return NextResponse.json({ error: 'Payment status is temporarily unavailable.' }, { status: 503 });

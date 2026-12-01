@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
 
   if (lookupError) {
-    console.error('MarketPilot phone sign-in lookup failed.', lookupError.message);
+    console.error('Phone sign-in lookup failed.', lookupError.message);
     return NextResponse.json({ error: 'Phone sign-in is temporarily unavailable.' }, { status: 503 });
   }
   if (!profile || typeof profile.email !== 'string') return invalidCredentials();

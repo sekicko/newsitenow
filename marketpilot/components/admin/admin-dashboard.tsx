@@ -3,6 +3,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Activity, Clock3, RefreshCw, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { useBrandName } from '@/components/brand-provider';
+import { adaptBrandError } from '@/lib/brand-name';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 type AdminUser = {
@@ -65,9 +67,14 @@ function dateTime(value: string | null): string {
   })} UTC`;
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
+function errorMessage(error: unknown, brandName: string): string {
+  if (error instanceof Error) return adaptBrandError(error.message, brandName);
   return 'The request could not be completed. Please try again.';
+}
+
+function apiErrorMessage(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || !('error' in value)) return null;
+  return typeof value.error === 'string' ? value.error : null;
 }
 
 export function AdminDashboard({
@@ -77,6 +84,7 @@ export function AdminDashboard({
   data: AdminDashboardData;
   adminEmail: string;
 }) {
+  const brandName = useBrandName();
   const router = useRouter();
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
@@ -87,6 +95,7 @@ export function AdminDashboard({
   const [withdrawalReceipts, setWithdrawalReceipts] = useState<Record<string, string>>({});
   const [balanceCreditAmounts, setBalanceCreditAmounts] = useState<Record<string, string>>({});
   const [creditingUserId, setCreditingUserId] = useState('');
+  const [deletingUserId, setDeletingUserId] = useState('');
   const [resettingShares, setResettingShares] = useState(false);
   const [showPendingWithdrawals, setShowPendingWithdrawals] = useState(false);
   const pendingWithdrawals = data.transactions.filter(
@@ -116,7 +125,7 @@ export function AdminDashboard({
       if (error) throw error;
       window.location.assign('/');
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(errorMessage(error, brandName));
       setSigningOut(false);
     }
   };
@@ -139,7 +148,7 @@ export function AdminDashboard({
       setKesRate(rate.toString());
       router.refresh();
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(errorMessage(error, brandName));
     } finally {
       setSavingRate(false);
     }
@@ -162,7 +171,7 @@ export function AdminDashboard({
       if (error) throw error;
       router.refresh();
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(errorMessage(error, brandName));
     } finally {
       setProcessingTransactionId('');
     }
@@ -179,7 +188,7 @@ export function AdminDashboard({
     }
     const userId = user.id;
     const amountUsd = Number(balanceCreditAmounts[userId]);
-    if (!Number.isFinite(amountUsd) || amountUsd <= 0 || creditingUserId) {
+    if (!Number.isFinite(amountUsd) || amountUsd <= 0 || creditingUserId || deletingUserId) {
       setActionError('Enter a positive amount to add to the user balance.');
       return;
     }
@@ -198,9 +207,51 @@ export function AdminDashboard({
       setActionNotice(`Added ${money(Math.round(amountUsd * 100) / 100)} to @${user.username}'s Real balance and recorded it as a completed deposit.`);
       router.refresh();
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(errorMessage(error, brandName));
     } finally {
       setCreditingUserId('');
+    }
+  };
+
+  const deleteUserAccount = async (user: AdminUser) => {
+    if (!user.id || deletingUserId || creditingUserId || processingTransactionId) return;
+
+    const confirmation = window.prompt(
+      `Permanently delete @${user.username} (${user.email}) and all linked data? This cannot be undone. Type DELETE to confirm.`,
+    );
+    if (confirmation !== 'DELETE') {
+      if (confirmation !== null) setActionError('Deletion cancelled. Type DELETE exactly to confirm.');
+      return;
+    }
+
+    setDeletingUserId(user.id);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const response = await fetch('/api/admin/users/delete', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, confirmation }),
+      });
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(result) ?? 'The account could not be deleted. Please try again.');
+      }
+      if (
+        typeof result !== 'object' ||
+        result === null ||
+        !('deleted' in result) ||
+        result.deleted !== true
+      ) {
+        throw new Error('The account deletion returned an invalid response.');
+      }
+
+      setActionNotice(`Deleted @${user.username} and permanently removed the account data.`);
+      router.refresh();
+    } catch (error) {
+      setActionError(errorMessage(error, brandName));
+    } finally {
+      setDeletingUserId('');
     }
   };
 
@@ -220,7 +271,7 @@ export function AdminDashboard({
       setActionNotice('Owner and developer share totals were reset to $0.00. The reset was recorded.');
       router.refresh();
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(errorMessage(error, brandName));
     } finally {
       setResettingShares(false);
     }
@@ -275,7 +326,7 @@ export function AdminDashboard({
         <div className="admin-brand">
           <span className="admin-brand-icon"><ShieldCheck size={19} /></span>
           <div>
-            <p className="eyebrow">MARKETPILOT · ADMIN</p>
+            <p className="eyebrow">{brandName} · ADMIN</p>
             <h1>Administrator dashboard</h1>
           </div>
         </div>
@@ -530,9 +581,9 @@ export function AdminDashboard({
         </div>
         {!data.canCreditUserBalances && (
           <p className="admin-card-note" role="status">
-            Balance credits are disabled because Supabase cannot find{' '}
+            Balance credits and account deletion are disabled because Supabase cannot find{' '}
             <code>marketpilot_admin_list_user_ids</code>. Apply{' '}
-            <code>20261128000200_marketpilot_admin_balance_credit.sql</code> to enable them.
+            <code>20261128000200_marketpilot_admin_balance_credit.sql</code> to enable these actions.
           </p>
         )}
         <div className="admin-table-scroll" tabIndex={0} aria-label="Scrollable list of all users">
@@ -547,6 +598,7 @@ export function AdminDashboard({
                 <th scope="col">Last login</th>
                 <th scope="col">Real balance</th>
                 <th scope="col">Add balance</th>
+                <th scope="col">Account</th>
               </tr>
             </thead>
             <tbody>
@@ -590,16 +642,32 @@ export function AdminDashboard({
                         <button
                           type="submit"
                           className="admin-button"
-                          disabled={creditingUserId !== '' || !(balanceCreditAmounts[user.id] ?? '')}
+                          disabled={creditingUserId !== '' || deletingUserId !== '' || !(balanceCreditAmounts[user.id] ?? '')}
                         >
                           {creditingUserId === user.id ? 'Saving…' : 'Add'}
                         </button>
                       </form>
                     ) : 'Unavailable'}
                   </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="admin-button admin-button--danger"
+                      onClick={() => void deleteUserAccount(user)}
+                      disabled={
+                        !data.canCreditUserBalances ||
+                        !user.id ||
+                        deletingUserId !== '' ||
+                        creditingUserId !== '' ||
+                        processingTransactionId !== ''
+                      }
+                    >
+                      {deletingUserId === user.id ? 'Deleting…' : 'Delete account'}
+                    </button>
+                  </td>
                 </tr>
               )) : (
-                <tr><td className="admin-empty" colSpan={8}>No users found.</td></tr>
+                <tr><td className="admin-empty" colSpan={9}>No users found.</td></tr>
               )}
             </tbody>
           </table>
