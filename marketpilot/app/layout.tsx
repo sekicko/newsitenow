@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { BrandProvider } from '@/components/brand-provider';
+import { DemoActivityNotification } from '@/components/demo-activity-notification';
 import { getBrandName } from '@/lib/brand-name';
 import './globals.css';
 import './landing.css';
@@ -25,7 +26,10 @@ export default async function RootLayout({
   return (
     <html lang="en" data-theme="dark">
       <body>
-        <BrandProvider brandName={brandName}>{children}</BrandProvider>
+        <BrandProvider brandName={brandName}>
+          {children}
+          <DemoActivityNotification />
+        </BrandProvider>
       </body>
     </html>
   );
