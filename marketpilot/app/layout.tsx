@@ -3,9 +3,8 @@ import './globals.css';
 import './landing.css';
 
 export const metadata: Metadata = {
-  title: 'MarketPilot — Explore the markets',
-  description:
-    'Explore live market prices and trading contracts with MarketPilot.',
+  title: 'MarketPilot | Live Markets & Trading',
+  description: 'Track live market prices and explore trading contracts with MarketPilot.',
 };
 
 export default function RootLayout({
