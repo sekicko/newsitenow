@@ -133,18 +133,18 @@ export function ReferralPage({ userId }: { userId: string | null }) {
     return url.toString();
   }, [summary]);
 
-  const shareText = 'Explore live market data & trading contracts on MarketPilot 📈 Get up to 50% on every deposit this December as we celebrate Christmas Eve 🎄✨';
-  const shareMessage = referralLink ? `${shareText} Join me: ${referralLink}` : '';
+  const referralInviteText = 'Join me on MarketPilot and start trading today!';
+  const referralInviteMessage = referralLink ? `${referralInviteText}\n\n${referralLink}` : '';
 
-  const copyReferralInvite = async () => {
+  const copyReferralLink = async () => {
     setCopyError('');
     setCopied(false);
     try {
-      await navigator.clipboard.writeText(shareMessage);
+      await navigator.clipboard.writeText(referralLink);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2_000);
     } catch {
-      setCopyError('Could not copy the invite. You can still copy the referral link from the field.');
+      setCopyError('Could not copy the referral link. You can still copy it from the field.');
     }
   };
 
@@ -202,16 +202,16 @@ export function ReferralPage({ userId }: { userId: string | null }) {
             {codeCopyError && <p className="referral-inline-error" role="alert">{codeCopyError}</p>}
             <div className="referral-link-row">
               <input aria-label="Your referral link" readOnly value={referralLink} />
-              <button type="button" onClick={() => void copyReferralInvite()} disabled={!shareMessage}>
+              <button type="button" onClick={() => void copyReferralLink()} disabled={!referralLink}>
                 {copied ? <Check size={15} /> : <Copy size={15} />}
-                {copied ? 'Copied' : 'Copy invite'}
+                {copied ? 'Copied' : 'Copy link'}
               </button>
             </div>
             {copyError && <p className="referral-inline-error" role="alert">{copyError}</p>}
             <div className="referral-share-actions" aria-label="Share your referral link">
               <a
                 className="referral-share-button referral-share-button--whatsapp"
-                href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
+                href={`https://wa.me/?text=${encodeURIComponent(referralInviteMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -219,7 +219,7 @@ export function ReferralPage({ userId }: { userId: string | null }) {
               </a>
               <a
                 className="referral-share-button referral-share-button--facebook"
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralLink)}&quote=${encodeURIComponent(shareText)}`}
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralLink)}&quote=${encodeURIComponent(referralInviteText)}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
