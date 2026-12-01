@@ -12,6 +12,7 @@ import {
   WalletCards,
   Zap,
 } from 'lucide-react';
+import Image from 'next/image';
 import { BrandName } from '@/components/brand-provider';
 import { LandingAuthControls } from '@/components/landing-auth-controls';
 import { LandingMarketChart } from '@/components/landing-market-chart';
@@ -28,14 +29,14 @@ const featureCards = [
 
   {
     icon: WalletCards,
-    title: 'Real Money Secure Trading',
-    description: 'Has a Kenyan supported real money fundable wallet for live trading. You can fund your wallet and trade with real money and withdraw your profits anytime anywhere.',
+    title: 'Real Wallet & Payments',
+    description: 'Use the connected wallet to review your real balance, deposits, withdrawals, and payment status.',
     tone: 'green',
   },
   {
     icon: WalletCards,
-    title: 'A flexible account balance',
-    description: 'Start with a $10,000 balance and explore available platform tools. Add funds and manage your account whenever you are ready.',
+    title: 'Real & Starter Accounts',
+    description: 'Switch between your live wallet and starter account. Account balances are shown from your signed-in account.',
     tone: 'amber',
   },
 ];
@@ -74,7 +75,7 @@ export function MarketPilotLandingPage() {
         <div className="mp-container mp-nav">
           <a className="mp-brand" href="/" aria-label="Home">
             <span className="mp-brand-mark"><Activity size={19} strokeWidth={2.5} /></span>
-            <span><BrandName /></span>
+            <span className="mp-brand-wordmark"><span>QUICKTRADE</span><em>OPTIONS</em></span>
           </a>
           <nav className="mp-nav-links" aria-label="Main navigation">
             <a href="#features">Features</a>
@@ -90,10 +91,11 @@ export function MarketPilotLandingPage() {
         <LandingMarketTicker />
         <div className="mp-hero-copy">
           <div className="mp-hero-pill"><span className="mp-status-dot" /> Live market data. Market access.</div>
-          <p className="mp-kicker">A clearer way to explore the markets</p>
-          <h1>Trading Made Easy<br /><span>Explore with purpose and Trade Smart.</span></h1>
+          <p className="mp-kicker">A premium live trading workspace</p>
+          <h1>TRADE SMART.<br /><span>EARN MORE.</span></h1>
+          <p className="mp-hero-tagline">Your Success, Our Priority</p>
           <p className="mp-hero-description">
-            Explore live volatility-index prices and trading contracts. Track balances and activity in one workspace.
+            Follow live volatility-index prices, explore available contracts, and manage your account in one workspace.
           </p>
           <div className="mp-hero-actions">
             <SignupLink className="mp-button mp-button-primary">
@@ -105,24 +107,42 @@ export function MarketPilotLandingPage() {
           </div>
           <div className="mp-trust-row" aria-label="Platform features">
             <span><Check size={14} /> Live market data</span>
-            <span><Check size={14} /> $10,000 account balance</span>
+            <span><Check size={14} /> Real &amp; starter wallets</span>
             <span><Check size={14} /> Flexible contracts</span>
           </div>
         </div>
         <div className="mp-preview-card" aria-label="Workspace preview">
           <div className="mp-preview-top">
             <div className="mp-window-dots" aria-hidden="true"><i /><i /><i /></div>
-            <span className="mp-preview-label"><BrandName /> · MARKET VIEW</span>
-            <span className="mp-sim-badge"><span /> MARKETS</span>
+            <span className="mp-preview-label">QUICKTRADE OPTIONS · MARKET VIEW</span>
+            <span className="mp-sim-badge"><span /> MARKET DATA</span>
+          </div>
+          <div className="mp-preview-stage" aria-label="Golden bull and market chart illustration">
+            <Image
+              className="mp-preview-bull"
+              src="/quicktrade-bull.webp"
+              alt="A golden bull in a dramatic trading environment"
+              fill
+              preload
+              sizes="(max-width: 760px) 100vw, 58vw"
+            />
+            <div className="mp-stage-candles" aria-hidden="true">
+              <i /><i /><i /><i /><i /><i /><i /><i /><i />
+            </div>
+            <svg className="mp-stage-arrow" viewBox="0 0 120 90" aria-hidden="true">
+              <path d="M12 72 48 46l19 13 38-42" />
+              <path d="M78 17h27v27" />
+            </svg>
+            <span className="mp-stage-caption">BUILT AROUND LIVE MARKETS</span>
           </div>
           <div className="mp-preview-body">
             <LandingMarketChart />
           </div>
           <aside className="mp-preview-sidebar">
-            <div className="mp-side-heading"><span>YOUR ACCOUNT</span></div>
-            <div className="mp-balance-card">
-              <span>Account balance</span>
-              <strong>$10,000.00</strong>
+            <div className="mp-side-heading"><span>ACCOUNT MODES</span></div>
+            <div className="mp-account-mode-card">
+              <strong>REAL &amp; STARTER WALLETS</strong>
+              <p>Sign in to see your account balances and transaction history.</p>
             </div>
             <div className="mp-side-section-title">AVAILABLE CONTRACTS</div>
             <div className="mp-contract-row"><span className="mp-contract-icon mp-icon-blue"><ArrowUpRight size={15} /></span><span>Rise / Fall</span><ArrowRight size={14} /></div>
@@ -197,7 +217,7 @@ export function MarketPilotLandingPage() {
         <div className="mp-container mp-footer-inner">
           <a className="mp-brand mp-footer-brand" href="/" aria-label="Home">
             <span className="mp-brand-mark"><Activity size={16} strokeWidth={2.5} /></span>
-            <span><BrandName /></span>
+            <span className="mp-brand-wordmark"><span>QUICKTRADE</span><em>OPTIONS</em></span>
           </a>
           <div className="mp-footer-links"><a href="/terms">Terms</a><a href="#features">Features</a><a href="#how-it-works">How it works</a></div>
           <span className="mp-copyright">© 2026 <BrandName /></span>
