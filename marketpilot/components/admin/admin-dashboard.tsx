@@ -97,12 +97,8 @@ export function AdminDashboard({
   const [creditingUserId, setCreditingUserId] = useState('');
   const [deletingUserId, setDeletingUserId] = useState('');
   const [resettingShares, setResettingShares] = useState(false);
-  const [showPendingWithdrawals, setShowPendingWithdrawals] = useState(false);
   const pendingWithdrawals = data.transactions.filter(
     (transaction) => transaction.type === 'withdrawal' && transaction.status === 'pending',
-  );
-  const visibleTransactions = data.transactions.filter(
-    (transaction) => transaction.type !== 'withdrawal' || transaction.status !== 'pending',
   );
 
   useEffect(() => {
@@ -387,22 +383,16 @@ export function AdminDashboard({
             Historical win rate from closed, market-settled Real-account trades.
           </p>
         </article>
-        <button
-          type="button"
-          className="admin-card admin-card-button"
-          aria-expanded={showPendingWithdrawals}
-          aria-controls="admin-pending-withdrawals"
-          onClick={() => setShowPendingWithdrawals((visible) => !visible)}
-        >
-          <div className="admin-card-title">
-            <span className="admin-card-icon"><Clock3 size={17} /></span>
-            <h2>Pending withdrawals</h2>
-          </div>
-          <strong className="admin-card-total">{pendingWithdrawals.length.toLocaleString('en-US')}</strong>
-          <p className="admin-card-note">
-            {showPendingWithdrawals ? 'Hide pending withdrawal requests.' : 'Select to review pending withdrawal requests.'}
-          </p>
-        </button>
+        {pendingWithdrawals.length > 0 && (
+          <article className="admin-card">
+            <div className="admin-card-title">
+              <span className="admin-card-icon"><Clock3 size={17} /></span>
+              <h2>Pending withdrawals</h2>
+            </div>
+            <strong className="admin-card-total">{pendingWithdrawals.length.toLocaleString('en-US')}</strong>
+            <p className="admin-card-note">Awaiting processing</p>
+          </article>
+        )}
         <article className="admin-card">
           <div className="admin-card-title">
             <span className="admin-card-icon"><Wallet size={17} /></span>
@@ -451,7 +441,7 @@ export function AdminDashboard({
         </p>
       </section>
 
-      {showPendingWithdrawals && (
+      {pendingWithdrawals.length > 0 && (
         <section className="admin-card admin-pending-withdrawals" id="admin-pending-withdrawals">
           <div className="admin-list-heading">
             <div>
@@ -472,7 +462,7 @@ export function AdminDashboard({
                 </tr>
               </thead>
               <tbody>
-                {pendingWithdrawals.length ? pendingWithdrawals.map((transaction) => (
+                {pendingWithdrawals.map((transaction) => (
                   <tr key={transaction.id}>
                     <td>{transaction.username}<br /><small>{transaction.email}</small></td>
                     <td>{money(transaction.amountUsd)}</td>
@@ -481,9 +471,7 @@ export function AdminDashboard({
                     <td>{dateTime(transaction.createdAt)}</td>
                     <td>{renderWithdrawalActions(transaction)}</td>
                   </tr>
-                )) : (
-                  <tr><td className="admin-empty" colSpan={6}>There are no pending withdrawals.</td></tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
@@ -493,8 +481,8 @@ export function AdminDashboard({
       <section className="admin-card admin-payments">
         <div className="admin-list-heading">
           <div>
-            <p className="eyebrow">REAL ACCOUNT PAYMENTS</p>
-            <h2>Exchange rate and payment requests</h2>
+            <p className="eyebrow">PAYMENT SETTINGS</p>
+            <h2>Exchange rate</h2>
           </div>
         </div>
         <form className="admin-rate-form" onSubmit={(event) => void saveExchangeRate(event)}>
@@ -520,56 +508,6 @@ export function AdminDashboard({
           </span>
         </form>
 
-        <div className="admin-table-scroll" tabIndex={0} aria-label="Recent deposits and withdrawals">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col">Referral code</th>
-                <th scope="col">Referred by</th>
-                <th scope="col">Type</th>
-                <th scope="col">USD</th>
-                <th scope="col">Referral commission</th>
-                <th scope="col">KES</th>
-                <th scope="col">M-Pesa recipient</th>
-                <th scope="col">Status</th>
-                <th scope="col">Receipt / actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleTransactions.length ? visibleTransactions.map((transaction) => (
-                <tr key={transaction.id}>
-                  <td>{transaction.username}<br /><small>{transaction.email}</small></td>
-                  <td>{transaction.referralCode}</td>
-                  <td>{transaction.referredByCode ?? '—'}</td>
-                  <td>{transaction.type}</td>
-                  <td>{money(transaction.amountUsd)}</td>
-                  <td>{transaction.referralCommissionUsd > 0 ? money(transaction.referralCommissionUsd) : '—'}</td>
-                  <td>KES {transaction.amountKes.toLocaleString('en-KE')}</td>
-                  <td>{transaction.phone}</td>
-                  <td>
-                    <span className={`admin-payment-status is-${transaction.type === 'deposit' && transaction.status === 'pending' ? 'processing' : transaction.status}`}>
-                      {transaction.type === 'deposit' && transaction.status === 'pending'
-                        ? 'Awaiting confirmation'
-                        : transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
-                    </span>
-                  </td>
-                  <td>
-                    {transaction.type === 'deposit' ? (
-                      transaction.megapayReceipt ?? transaction.adminReceipt ?? transaction.reference
-                    ) : transaction.status !== 'pending' ? (
-                      transaction.adminReceipt ?? transaction.reference
-                    ) : (
-                      transaction.reference
-                    )}
-                  </td>
-                </tr>
-              )) : (
-                <tr><td className="admin-empty" colSpan={10}>No payment transactions yet.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
       </section>
 
       <section className="admin-card admin-user-list">

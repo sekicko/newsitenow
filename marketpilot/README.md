@@ -2,6 +2,8 @@
 
 This standalone trading dashboard derives its displayed brand from the first label of the request hostname. For example, `extradollar.site` displays `EXTRADOLLAR`, while `mybranding.com` displays `MYBRANDING`. The main project remains unchanged.
 
+The app includes a demo-only activity toast on all pages. It uses generated sample names, amounts, and supported volatility markets, and is explicitly labeled as simulated rather than reporting actual deposits or withdrawals. Notices appear one at a time on a 5, 7, 9, 12, 15, 12, 9, 6, and 3 minute repeating schedule.
+
 ## Run locally
 
 Use Node.js 20.9 or newer:
@@ -39,7 +41,7 @@ Apply `20261128000300_marketpilot_deposit_share_tracking.sql` to track 60% Owner
 
 Apply `20261201000100_marketpilot_admin_account_deletion.sql` after the administrator balance-credit and deposit-share migrations to enable permanent deletion of customer accounts from the admin directory. Deletion removes the Auth account and cascades its profile, wallets, trades, payment history, and referral records. Admin accounts and the currently signed-in admin are protected. Non-identifying site-wide deposit-share totals remain aggregated.
 
-Apply `20261129000100_marketpilot_referrals.sql` to set up referral attribution and 7% commission tracking. The Refer & Earn dashboard shows referred users' completed deposits; the admin payment list includes the account referral code, referring code, and commission.
+Apply `20261129000100_marketpilot_referrals.sql` to set up referral attribution and 7% commission tracking. The Refer & Earn dashboard shows referred users' completed deposits and commissions.
 
 Apply `20261129000200_marketpilot_alphanumeric_referral_codes.sql` after the referral migration. It assigns each account a unique nine-character uppercase alphanumeric code containing both letters and digits, including accounts created before the migration. It replaces any previously assigned numeric codes, so share updated referral links afterward.
 
@@ -53,7 +55,7 @@ Signed-in users can change their full name and username from Settings and reques
 
 To grant administrator access, first create the account, then add its email or Auth user ID to `public.marketpilot_admins` in the Supabase SQL Editor. For example, use `insert into public.marketpilot_admins (email) values (lower('admin@example.com'));` or `insert into public.marketpilot_admins (user_id) values ('AUTH-USER-UUID');`. Admin records cannot be changed by app users. Admins are redirected to `/admin` after signing in; the server page and reporting RPC both verify the admin allowlist.
 
-The admin report defines active accounts as having signed in within 30 days. It shows current real-wallet balances and stored trade history. Admins can configure the KES-per-USD rate and review deposits and withdrawals. Withdrawal amounts are reserved from the Real wallet when requested, must be approved before payment, and are refunded if declined. After sending M-Pesa funds manually, admins mark the withdrawal paid with its receipt/reference.
+The admin report defines active accounts as having signed in within 30 days. It shows current real-wallet balances and stored trade history. Admins can configure the KES-per-USD rate and process pending withdrawal requests; the payment transaction-history table is not displayed. Withdrawal amounts are reserved from the Real wallet when requested, must be approved before payment, and are refunded if declined. After sending M-Pesa funds manually, admins mark the withdrawal paid with its receipt/reference.
 
 Registration requires a full name, display username, email, country, phone, password confirmation, and agreement to the Terms and Conditions. Display usernames may be shared. Email and phone sign-in use the same account; phone sign-in resolves the email server-side and does not disclose account lookup results. Password resets are delivered by email.
 
