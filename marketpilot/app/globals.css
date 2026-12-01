@@ -70,17 +70,18 @@ a { color: inherit; text-decoration: none; }
 .demo-activity-toast {
   position: fixed;
   z-index: 1000;
-  top: max(84px, calc(env(safe-area-inset-top) + 76px));
   left: 50%;
-  width: min(440px, calc(100vw - 28px));
-  padding: 16px 18px 17px;
-  border: 1px solid rgba(148, 255, 202, .42);
-  border-radius: 16px;
-  background: linear-gradient(135deg, #0d603f, #08734d 54%, #075b55);
-  box-shadow: 0 16px 42px rgba(0, 25, 16, .38);
+  width: min(360px, calc(100vw - 28px));
+  padding: 11px 13px 12px;
+  border: 1px solid rgba(180, 255, 215, .34);
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(13, 96, 63, .78), rgba(8, 115, 77, .74) 54%, rgba(7, 91, 85, .78));
+  box-shadow: 0 10px 28px rgba(0, 25, 16, .22);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   color: #fff;
   transform: translateX(-50%);
-  animation: demo-activity-enter .28s ease-out both;
+  animation: demo-activity-enter .28s ease-out both, demo-activity-exit .3s ease-in 2.7s both;
 }
 .demo-activity-toast__heading {
   display: flex;
@@ -89,18 +90,18 @@ a { color: inherit; text-decoration: none; }
   gap: 12px;
 }
 .demo-activity-toast__badge {
-  padding: 5px 8px;
-  border: 1px solid rgba(255, 255, 255, .36);
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 255, 255, .3);
   border-radius: 999px;
   background: rgba(0, 0, 0, .18);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: .07em;
 }
 .demo-activity-toast__heading button {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   place-items: center;
   border: 0;
   border-radius: 9px;
@@ -110,20 +111,24 @@ a { color: inherit; text-decoration: none; }
 }
 .demo-activity-toast__title {
   display: block;
-  margin-top: 12px;
-  font: 800 22px/1.1 'Manrope', sans-serif;
+  margin-top: 8px;
+  font: 800 18px/1.1 'Manrope', sans-serif;
   letter-spacing: .02em;
 }
 .demo-activity-toast__message {
-  margin: 7px 0 0;
+  margin: 5px 0 0;
   color: #f0fff6;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.55;
 }
 .demo-activity-toast__message strong { color: #fff; font-weight: 800; }
+.demo-activity-toast__phone { color: rgba(240, 255, 246, .82); white-space: nowrap; }
 @keyframes demo-activity-enter {
   from { opacity: 0; transform: translate(-50%, -10px); }
   to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes demo-activity-exit {
+  to { opacity: 0; transform: translate(-50%, -8px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .demo-activity-toast { animation: none; }
