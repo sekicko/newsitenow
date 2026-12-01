@@ -1649,3 +1649,88 @@ select option { color: var(--text); background: var(--surface); }
   .referral-link-row { align-items: stretch; flex-direction: column; }
   .referral-link-row button { min-height: 38px; }
 }
+
+.topbar {
+  display: grid;
+  grid-template-areas: "brand nav actions";
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  justify-content: stretch;
+}
+.brand { grid-area: brand; max-width: min(28vw, 320px); }
+.brand-link, .brand-copy { min-width: 0; }
+.brand-copy strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main-nav { grid-area: nav; }
+.header-actions {
+  grid-area: actions;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.mobile-menu-toggle { display: none; }
+.wallet-switcher-copy { flex: 1 1 0; }
+.wallet-switcher-copy strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1100px) {
+  .topbar {
+    grid-template-areas:
+      "brand actions"
+      "nav nav";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 12px;
+    height: auto;
+    min-height: 64px;
+    padding-top: 9px;
+    padding-bottom: 5px;
+  }
+  .brand { max-width: min(42vw, 360px); }
+  .main-nav {
+    min-height: 36px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .header-actions { min-width: 0; }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    grid-template-areas:
+      "brand"
+      "actions"
+      "contract";
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 9px 12px;
+  }
+  .brand {
+    width: 100%;
+    max-width: none;
+    gap: 8px;
+  }
+  .mobile-menu-toggle { display: grid; }
+  .brand-mark { display: grid; flex: 0 0 28px; width: 28px; height: 28px; }
+  .brand-copy strong { font-size: clamp(12px, 4vw, 15px); }
+  .main-nav { display: none; }
+  .header-actions {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .account-user, .account-actions { min-width: 0; }
+  .account-user { gap: 5px; }
+  .account-user-name { display: none; }
+  .header-actions .wallet-switcher {
+    width: clamp(104px, 32vw, 124px);
+    height: 36px;
+    flex: 0 1 auto;
+  }
+  .wallet-switcher-trigger { min-width: 0; gap: 5px; padding-right: 6px; padding-left: 6px; }
+  .wallet-switcher-image { width: 24px; height: 24px; }
+  .wallet-switcher-copy strong { font-size: 11px; }
+  .header-account-actions { flex-wrap: wrap; }
+  .mobile-contract-nav { grid-area: contract; width: 100%; margin-top: 0; }
+}
