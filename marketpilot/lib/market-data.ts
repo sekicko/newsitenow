@@ -199,6 +199,8 @@ export type AvailableContract = {
   last_digit_range?: number[];
 };
 
+export type TradeDurationUnit = 't' | 's' | 'm';
+
 export const VOLATILITY_SYMBOLS = [
   { symbol: 'R_10', name: 'Volatility 10 Index' },
   { symbol: 'R_25', name: 'Volatility 25 Index' },
@@ -341,4 +343,27 @@ export function parseContractDuration(value: string): { amount: number; unit: st
   const match = /^(\d+)\s*([tsmhd])$/i.exec(value.trim());
   if (!match) return null;
   return { amount: Number(match[1]), unit: match[2].toLowerCase() };
+}
+
+export function getDurationSeconds(duration: number, unit: TradeDurationUnit): number | null {
+  if (!Number.isInteger(duration) || duration < 1 || (unit !== 's' && unit !== 'm')) return null;
+  return duration * (unit === 'm' ? 60 : 1);
+}
+
+export function findDurationExpiryTick(
+  ticks: MarketTick[],
+  entryEpoch: number,
+  duration: number,
+  unit: TradeDurationUnit,
+): MarketTick | null {
+  const durationSeconds = getDurationSeconds(duration, unit);
+  if (durationSeconds === null) return null;
+  const expiryEpoch = entryEpoch + durationSeconds;
+  return ticks.reduce<MarketTick | null>((expiryTick, tick) => (
+    tick.epoch > entryEpoch &&
+    tick.epoch >= expiryEpoch &&
+    (!expiryTick || tick.epoch < expiryTick.epoch)
+      ? tick
+      : expiryTick
+  ), null);
 }

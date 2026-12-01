@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDerivTickHistory } from '@/lib/deriv-market-server';
-import { getMarketPilotTickDigit, VOLATILITY_SYMBOLS, type MarketTick } from '@/lib/market-data';
+import {
+  findDurationExpiryTick,
+  getMarketPilotTickDigit,
+  VOLATILITY_SYMBOLS,
+  type MarketTick,
+} from '@/lib/market-data';
 import { isSameOriginRequest } from '@/lib/request-origin';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -47,14 +52,14 @@ export async function POST(request: NextRequest) {
     const admin = getSupabaseAdminClient();
     const tickHistoryPromise = getDerivTickHistory(
       requestedSymbol.symbol,
-      { count: 1_000, start: requestedEntryEpoch },
+      { count: 5_000, start: requestedEntryEpoch },
     ).then(
       (ticks) => ({ ticks }),
       (error: unknown) => ({ error }),
     );
     const { data: trade, error: tradeError } = await admin
       .from('marketpilot_practice_trades')
-      .select('symbol, duration, entry_price, entry_pip_size, entry_epoch, status, exit_price, exit_pip_size, exit_digit, exit_epoch, payout, profit, outcome_source')
+      .select('symbol, contract_type, duration, duration_unit, entry_price, entry_pip_size, entry_epoch, status, exit_price, exit_pip_size, exit_digit, exit_epoch, payout, profit, outcome_source')
       .eq('user_id', user.id)
       .eq('id', tradeId)
       .eq('account_type', 'real')
@@ -91,13 +96,19 @@ export async function POST(request: NextRequest) {
     const duration = finiteNumber(trade.duration);
     if (
       typeof trade.symbol !== 'string' ||
+      typeof trade.contract_type !== 'string' ||
       entryPrice === null ||
       entryPipSize === null ||
       entryEpoch === null ||
       duration === null ||
       !Number.isInteger(duration) ||
       duration < 1 ||
-      duration > 30
+      (trade.duration_unit === 't'
+        ? duration < (trade.contract_type === 'CALL' || trade.contract_type === 'PUT' ? 10 : 1) ||
+          duration > (trade.contract_type === 'CALL' || trade.contract_type === 'PUT' ? 30 : 15)
+        : (trade.duration_unit !== 's' && trade.duration_unit !== 'm') ||
+          !['CALL', 'PUT'].includes(trade.contract_type) ||
+          duration > 60)
     ) {
       throw new Error('The saved Real trade has invalid entry details.');
     }
@@ -107,19 +118,6 @@ export async function POST(request: NextRequest) {
     const tickHistory = await tickHistoryPromise;
     if ('error' in tickHistory) throw tickHistory.error;
     const { ticks } = tickHistory;
-
-    const submittedExitTick = isRecord(body) && isRecord(body.exitTick) ? body.exitTick : null;
-    const submittedExitPrice = finiteNumber(submittedExitTick?.quote);
-    const submittedExitPipSize = finiteNumber(submittedExitTick?.pipSize);
-    const submittedExitEpoch = finiteNumber(submittedExitTick?.epoch);
-    if (
-      submittedExitPrice === null ||
-      submittedExitPipSize === null ||
-      submittedExitEpoch === null ||
-      !Number.isInteger(submittedExitEpoch)
-    ) {
-      return NextResponse.json({ error: 'The exact Deriv expiry tick is required to settle this trade.' }, { status: 400 });
-    }
 
     let entryIndex = -1;
     ticks.forEach((tick, index) => {
@@ -132,25 +130,18 @@ export async function POST(request: NextRequest) {
     if (entryIndex < 0) {
       throw new Error('Deriv history could not verify this trade’s entry price.');
     }
-    const exitTick: MarketTick | undefined = ticks[entryIndex + duration];
+    const exitTick: MarketTick | null | undefined = trade.duration_unit === 't'
+      ? ticks[entryIndex + duration]
+      : findDurationExpiryTick(ticks, entryEpoch, duration, trade.duration_unit);
     if (!exitTick) return NextResponse.json({ status: 'open' });
-    if (
-      exitTick.quote !== submittedExitPrice ||
-      exitTick.pipSize !== submittedExitPipSize ||
-      exitTick.epoch !== submittedExitEpoch
-    ) {
-      return NextResponse.json({
-        error: 'The browser expiry tick does not match the exact tick at this trade duration. The trade has not been settled.',
-      }, { status: 409 });
-    }
 
     const { data, error } = await admin.rpc('marketpilot_settle_real_market_trade', {
       p_user_id: user.id,
       p_trade_id: tradeId,
-      p_exit_price: submittedExitPrice,
-      p_exit_pip_size: submittedExitPipSize,
+      p_exit_price: exitTick.quote,
+      p_exit_pip_size: exitTick.pipSize,
       p_exit_digit: getMarketPilotTickDigit(exitTick),
-      p_exit_epoch: submittedExitEpoch,
+      p_exit_epoch: exitTick.epoch,
     });
     if (error) {
       console.error('Real market trade could not be settled.', {

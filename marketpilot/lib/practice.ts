@@ -1,4 +1,4 @@
-import { getLastDigit, type MarketCandle, type MarketTick } from './market-data';
+import { getLastDigit, type MarketCandle, type MarketTick, type TradeDurationUnit } from './market-data';
 import type { WalletAccount } from './wallets';
 
 export type PracticeTrade = {
@@ -9,7 +9,7 @@ export type PracticeTrade = {
   contractLabel: string;
   barrier: number | null;
   duration: number;
-  durationUnit: string;
+  durationUnit: TradeDurationUnit;
   stake: number;
   quotedPayout: number;
   entryPrice: number;

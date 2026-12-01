@@ -185,6 +185,49 @@ export function ReferralPage({ userId }: { userId: string | null }) {
 
       {summary && (
         <>
+          <article className="referral-share-card">
+            <div className="referral-card-heading">
+              <span className="referral-metric-icon"><Link2 size={18} /></span>
+              <div>
+                <h2>Your referral link</h2>
+                <p>
+                  Share this link to invite someone to create an account. Your code is{' '}
+                  <strong>{summary.referralCode}</strong>{' '}
+                  <button type="button" className="referral-code-copy" onClick={() => void copyReferralCode()}>
+                    {codeCopied ? 'Copied' : 'Copy code'}
+                  </button>
+                </p>
+              </div>
+            </div>
+            {codeCopyError && <p className="referral-inline-error" role="alert">{codeCopyError}</p>}
+            <div className="referral-link-row">
+              <input aria-label="Your referral link" readOnly value={referralLink} />
+              <button type="button" onClick={() => void copyReferralInvite()} disabled={!shareMessage}>
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+                {copied ? 'Copied' : 'Copy invite'}
+              </button>
+            </div>
+            {copyError && <p className="referral-inline-error" role="alert">{copyError}</p>}
+            <div className="referral-share-actions" aria-label="Share your referral link">
+              <a
+                className="referral-share-button referral-share-button--whatsapp"
+                href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Share on WhatsApp
+              </a>
+              <a
+                className="referral-share-button referral-share-button--facebook"
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralLink)}&quote=${encodeURIComponent(shareText)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Share on Facebook
+              </a>
+            </div>
+          </article>
+
           <div className="referral-metrics" aria-label="Referral totals">
             <article className="referral-metric-card">
               <span className="referral-metric-icon"><Users size={18} /></span>
@@ -230,49 +273,6 @@ export function ReferralPage({ userId }: { userId: string | null }) {
                 No referred accounts are recorded yet. This list refreshes automatically while the page is open.
               </p>
             )}
-          </article>
-
-          <article className="referral-share-card">
-            <div className="referral-card-heading">
-              <span className="referral-metric-icon"><Link2 size={18} /></span>
-              <div>
-                <h2>Your referral link</h2>
-                <p>
-                  Share this link to invite someone to create an account. Your code is{' '}
-                  <strong>{summary.referralCode}</strong>{' '}
-                  <button type="button" className="referral-code-copy" onClick={() => void copyReferralCode()}>
-                    {codeCopied ? 'Copied' : 'Copy code'}
-                  </button>
-                </p>
-              </div>
-            </div>
-            {codeCopyError && <p className="referral-inline-error" role="alert">{codeCopyError}</p>}
-            <div className="referral-link-row">
-              <input aria-label="Your referral link" readOnly value={referralLink} />
-              <button type="button" onClick={() => void copyReferralInvite()} disabled={!shareMessage}>
-                {copied ? <Check size={15} /> : <Copy size={15} />}
-                {copied ? 'Copied' : 'Copy invite'}
-              </button>
-            </div>
-            {copyError && <p className="referral-inline-error" role="alert">{copyError}</p>}
-            <div className="referral-share-actions" aria-label="Share your referral link">
-              <a
-                className="referral-share-button referral-share-button--whatsapp"
-                href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Share on WhatsApp
-              </a>
-              <a
-                className="referral-share-button referral-share-button--facebook"
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralLink)}&quote=${encodeURIComponent(shareText)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Share on Facebook
-              </a>
-            </div>
           </article>
 
           {summary.referredByCode && (

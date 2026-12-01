@@ -44,7 +44,7 @@ export type PaymentAdminDatabase = {
           contract_type: string;
           barrier: number | null;
           duration: number;
-          duration_unit: 't';
+          duration_unit: 't' | 's' | 'm';
           stake: number;
           quoted_payout: number;
           entry_price: number;
@@ -100,6 +100,24 @@ export type PaymentAdminDatabase = {
           p_contract_type: string;
           p_barrier: number | null;
           p_duration: number;
+          p_stake: number;
+          p_quoted_payout: number;
+          p_entry_price: number;
+          p_entry_pip_size: number;
+          p_entry_digit: number;
+          p_entry_epoch: number;
+        };
+        Returns: number;
+      };
+      marketpilot_open_real_timed_trade: {
+        Args: {
+          p_user_id: string;
+          p_trade_id: string;
+          p_symbol: string;
+          p_contract_type: string;
+          p_barrier: number | null;
+          p_duration: number;
+          p_duration_unit: 's' | 'm';
           p_stake: number;
           p_quoted_payout: number;
           p_entry_price: number;
