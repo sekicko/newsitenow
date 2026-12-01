@@ -23,6 +23,7 @@ function parseAdminDashboardData(
   paymentTransactions: unknown,
   userIds: unknown,
   depositShares: unknown,
+  canCreditUserBalances: boolean,
 ): AdminDashboardData {
   if (
     !isRecord(value) ||
@@ -72,9 +73,11 @@ function parseAdminDashboardData(
   const users: AdminDashboardData['users'] = value.users.map((row: unknown) => {
     if (!isRecord(row)) throw new Error('The administrator report returned an invalid user.');
     const { username, email, phone, activityStatus, lastSeenAt, lastLoginAt, realBalance } = row;
-    const id = typeof email === 'string' ? userIdsByEmail.get(email.toLowerCase()) : undefined;
+    const id = canCreditUserBalances && typeof email === 'string'
+      ? userIdsByEmail.get(email.toLowerCase()) ?? null
+      : null;
     if (
-      typeof id !== 'string' ||
+      (canCreditUserBalances && typeof id !== 'string') ||
       typeof username !== 'string' ||
       typeof email !== 'string' ||
       (phone !== null && typeof phone !== 'string') ||
@@ -161,6 +164,7 @@ function parseAdminDashboardData(
     devShareUsd,
     realWinRate: marketRealWinRate,
     kesPerUsd: paymentRate,
+    canCreditUserBalances,
     transactions,
     users,
   };
@@ -205,7 +209,10 @@ export default async function AdminPage() {
   if (depositsTodayResult.error) throw new Error(`Could not load today's deposits: ${depositsTodayResult.error.message}`);
   if (paymentRateResult.error) throw new Error(`Could not load the payment exchange rate: ${paymentRateResult.error.message}`);
   if (paymentTransactionsResult.error) throw new Error(`Could not load payment transactions: ${paymentTransactionsResult.error.message}`);
-  if (userIdsResult.error) throw new Error(`Could not load administrator user identifiers: ${userIdsResult.error.message}`);
+  const canCreditUserBalances = userIdsResult.error?.code !== 'PGRST202';
+  if (userIdsResult.error && canCreditUserBalances) {
+    throw new Error(`Could not load administrator user identifiers: ${userIdsResult.error.message}`);
+  }
   if (depositSharesResult.error) throw new Error(`Could not load deposit share totals: ${depositSharesResult.error.message}`);
   const dashboardData = parseAdminDashboardData(
     statsResult.data,
@@ -213,8 +220,9 @@ export default async function AdminPage() {
     depositsTodayResult.data,
     paymentRateResult.data,
     paymentTransactionsResult.data,
-    userIdsResult.data,
+    userIdsResult.error ? [] : userIdsResult.data,
     depositSharesResult.data,
+    canCreditUserBalances,
   );
 
   return (

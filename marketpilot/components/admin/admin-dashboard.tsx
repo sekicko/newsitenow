@@ -6,7 +6,7 @@ import { Activity, Clock3, RefreshCw, ShieldCheck, Users, Wallet } from 'lucide-
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 type AdminUser = {
-  id: string;
+  id: string | null;
   username: string;
   email: string;
   phone: string | null;
@@ -46,6 +46,7 @@ export type AdminDashboardData = {
   devShareUsd: number;
   realWinRate: number | null;
   kesPerUsd: number | null;
+  canCreditUserBalances: boolean;
   transactions: AdminPaymentTransaction[];
   users: AdminUser[];
 };
@@ -172,23 +173,28 @@ export function AdminDashboard({
     user: AdminUser,
   ) => {
     event.preventDefault();
-    const amountUsd = Number(balanceCreditAmounts[user.id]);
+    if (!user.id) {
+      setActionError('User balance credits are unavailable until the required Supabase migration is applied.');
+      return;
+    }
+    const userId = user.id;
+    const amountUsd = Number(balanceCreditAmounts[userId]);
     if (!Number.isFinite(amountUsd) || amountUsd <= 0 || creditingUserId) {
       setActionError('Enter a positive amount to add to the user balance.');
       return;
     }
 
-    setCreditingUserId(user.id);
+    setCreditingUserId(userId);
     setActionError('');
     setActionNotice('');
     try {
       const { error } = await getSupabaseBrowserClient().rpc('marketpilot_admin_credit_user_balance', {
-        p_user_id: user.id,
+        p_user_id: userId,
         p_amount_usd: amountUsd,
         p_credit_id: crypto.randomUUID(),
       });
       if (error) throw error;
-      setBalanceCreditAmounts((current) => ({ ...current, [user.id]: '' }));
+      setBalanceCreditAmounts((current) => ({ ...current, [userId]: '' }));
       setActionNotice(`Added ${money(Math.round(amountUsd * 100) / 100)} to @${user.username}'s Real balance and recorded it as a completed deposit.`);
       router.refresh();
     } catch (error) {
@@ -522,6 +528,13 @@ export function AdminDashboard({
             <h2>All users <span>{data.totalUsers.toLocaleString('en-US')}</span></h2>
           </div>
         </div>
+        {!data.canCreditUserBalances && (
+          <p className="admin-card-note" role="status">
+            Balance credits are disabled because Supabase cannot find{' '}
+            <code>marketpilot_admin_list_user_ids</code>. Apply{' '}
+            <code>20261128000200_marketpilot_admin_balance_credit.sql</code> to enable them.
+          </p>
+        )}
         <div className="admin-table-scroll" tabIndex={0} aria-label="Scrollable list of all users">
           <table className="admin-table">
             <thead>
@@ -537,8 +550,8 @@ export function AdminDashboard({
               </tr>
             </thead>
             <tbody>
-              {data.users.length ? data.users.map((user) => (
-                <tr key={user.id}>
+              {data.users.length ? data.users.map((user, index) => (
+                <tr key={user.id ?? `${user.email}-${user.username}-${index}`}>
                   <td>@{user.username}</td>
                   <td>{user.email}</td>
                   <td>{user.phone ?? '—'}</td>
@@ -551,32 +564,38 @@ export function AdminDashboard({
                   <td>{dateTime(user.lastLoginAt)}</td>
                   <td>{money(user.realBalance)}</td>
                   <td>
-                    <form
-                      className="admin-balance-credit"
-                      onSubmit={(event) => void creditUserBalance(event, user)}
-                    >
-                      <input
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        inputMode="decimal"
-                        aria-label={`Amount to add to @${user.username}'s Real balance in USD`}
-                        placeholder="USD amount"
-                        value={balanceCreditAmounts[user.id] ?? ''}
-                        onChange={(event) => setBalanceCreditAmounts((current) => ({
-                          ...current,
-                          [user.id]: event.target.value,
-                        }))}
-                        required
-                      />
-                      <button
-                        type="submit"
-                        className="admin-button"
-                        disabled={creditingUserId !== '' || !(balanceCreditAmounts[user.id] ?? '')}
+                    {data.canCreditUserBalances && user.id ? (
+                      <form
+                        className="admin-balance-credit"
+                        onSubmit={(event) => void creditUserBalance(event, user)}
                       >
-                        {creditingUserId === user.id ? 'Saving…' : 'Add'}
-                      </button>
-                    </form>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          inputMode="decimal"
+                          aria-label={`Amount to add to @${user.username}'s Real balance in USD`}
+                          placeholder="USD amount"
+                          value={balanceCreditAmounts[user.id] ?? ''}
+                          onChange={(event) => {
+                            const userId = user.id;
+                            if (!userId) return;
+                            setBalanceCreditAmounts((current) => ({
+                              ...current,
+                              [userId]: event.target.value,
+                            }));
+                          }}
+                          required
+                        />
+                        <button
+                          type="submit"
+                          className="admin-button"
+                          disabled={creditingUserId !== '' || !(balanceCreditAmounts[user.id] ?? '')}
+                        >
+                          {creditingUserId === user.id ? 'Saving…' : 'Add'}
+                        </button>
+                      </form>
+                    ) : 'Unavailable'}
                   </td>
                 </tr>
               )) : (
