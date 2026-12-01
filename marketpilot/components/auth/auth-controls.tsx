@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 import type { User } from '@supabase/supabase-js';
+import { useBrandName } from '@/components/brand-provider';
+import { adaptBrandError } from '@/lib/brand-name';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { WalletAccount, WalletBalances } from '@/lib/wallets';
 
@@ -44,10 +46,10 @@ type AuthControlsProps = {
   onWalletChange: (wallet: WalletAccount) => void;
 };
 
-function errorText(error: unknown): string {
-  if (error instanceof Error) return error.message;
+function errorText(error: unknown, brandName: string): string {
+  if (error instanceof Error) return adaptBrandError(error.message, brandName);
   if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
-    return error.message;
+    return adaptBrandError(error.message, brandName);
   }
   return 'The account request could not be completed. Please try again.';
 }
@@ -60,6 +62,7 @@ export function AuthControls({
   walletError,
   onWalletChange,
 }: AuthControlsProps) {
+  const brandName = useBrandName();
   const [user, setUser] = useState<User | null>(null);
   const [mode, setMode] = useState<AuthMode | null>(null);
   const [initialMessage, setInitialMessage] = useState<AuthMessage | null>(null);
@@ -97,12 +100,12 @@ export function AuthControls({
       setAuthClient(supabase);
       supabase.auth.getSession().then(({ data, error }) => {
         if (!active) return;
-        if (error) setHeaderError(error.message);
+        if (error) setHeaderError(adaptBrandError(error.message, brandName));
         const nextUser = data.session?.user ?? null;
         setUser(nextUser);
         onUserChange(nextUser);
       }).catch((error: unknown) => {
-        if (active) setHeaderError(errorText(error));
+        if (active) setHeaderError(errorText(error, brandName));
       });
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
         if (!active) return;
@@ -120,7 +123,7 @@ export function AuthControls({
         active = false;
       };
     }
-  }, [onUserChange]);
+  }, [brandName, onUserChange]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -255,6 +258,7 @@ function AuthModal({
   setMode: (mode: AuthMode) => void;
   onClose: () => void;
 }) {
+  const brandName = useBrandName();
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -367,7 +371,7 @@ function AuthModal({
       }
       setMessage({ text: 'You are signed in.', tone: 'success' });
     } catch (error) {
-      setMessage({ text: errorText(error), tone: 'error' });
+      setMessage({ text: errorText(error, brandName), tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -452,7 +456,7 @@ function AuthModal({
         });
       }
     } catch (error) {
-      setMessage({ text: errorText(error), tone: 'error' });
+      setMessage({ text: errorText(error, brandName), tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -472,7 +476,7 @@ function AuthModal({
         tone: 'success',
       });
     } catch (error) {
-      setMessage({ text: errorText(error), tone: 'error' });
+      setMessage({ text: errorText(error, brandName), tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -490,7 +494,7 @@ function AuthModal({
         <button type="button" className="auth-close" onClick={onClose} disabled={busy} aria-label="Close account dialog">
           <X size={18} />
         </button>
-        <div className="auth-dialog-brand"><span className="auth-logo"><LockKeyhole size={18} /></span> MarketPilot</div>
+        <div className="auth-dialog-brand"><span className="auth-logo"><LockKeyhole size={18} /></span> {brandName}</div>
 
         {mode !== 'reset' && (
           <div className="auth-switcher">
@@ -501,7 +505,7 @@ function AuthModal({
 
         <div className="auth-heading">
           <p className="eyebrow">{mode === 'signup' ? 'SET UP YOUR ACCOUNT' : mode === 'reset' ? 'ACCOUNT RECOVERY' : 'WELCOME BACK'}</p>
-          <h2 id="auth-title">{mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset your password' : 'Log in to MarketPilot'}</h2>
+          <h2 id="auth-title">{mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset your password' : `Log in to ${brandName}`}</h2>
           <p>
             {mode === 'signup'
               ? 'Create your account and explore the markets.'

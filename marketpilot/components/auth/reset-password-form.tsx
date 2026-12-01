@@ -2,9 +2,12 @@
 
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, LockKeyhole } from 'lucide-react';
+import { useBrandName } from '@/components/brand-provider';
+import { adaptBrandError } from '@/lib/brand-name';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 export function ResetPasswordForm() {
+  const brandName = useBrandName();
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,7 +34,9 @@ export function ResetPasswordForm() {
       setComplete(true);
       setMessage({ text: 'Your password has been updated.', error: false });
     } catch (error) {
-      const text = error instanceof Error ? error.message : 'The password could not be updated. Request a new reset link and try again.';
+      const text = error instanceof Error
+        ? adaptBrandError(error.message, brandName)
+        : 'The password could not be updated. Request a new reset link and try again.';
       setMessage({ text, error: true });
     } finally {
       setBusy(false);
@@ -43,7 +48,7 @@ export function ResetPasswordForm() {
       <span className="reset-lock"><LockKeyhole size={20} /></span>
       <p className="eyebrow">SECURE ACCOUNT RECOVERY</p>
       <h1>Choose a new password</h1>
-      <p className="reset-subtitle">Create a new password for your MarketPilot account.</p>
+      <p className="reset-subtitle">Create a new password for your <strong>{brandName}</strong> account.</p>
       <form className="auth-form" onSubmit={submit}>
         <label className="auth-field">
           <span>New password</span>
@@ -61,7 +66,7 @@ export function ResetPasswordForm() {
           </div>
         )}
         {complete ? (
-          <a className="auth-submit reset-back-button" href="/">Return to MarketPilot <ArrowRight size={16} /></a>
+          <a className="auth-submit reset-back-button" href="/">Return to {brandName} <ArrowRight size={16} /></a>
         ) : (
           <button className="auth-submit" type="submit" disabled={busy}>
             {busy ? 'Updating password…' : 'Update password'} <ArrowRight size={16} />

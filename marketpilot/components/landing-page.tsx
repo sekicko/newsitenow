@@ -12,6 +12,7 @@ import {
   WalletCards,
   Zap,
 } from 'lucide-react';
+import { BrandName } from '@/components/brand-provider';
 import { LandingAuthControls } from '@/components/landing-auth-controls';
 import { LandingMarketChart } from '@/components/landing-market-chart';
 import { LandingMarketFeedProvider } from '@/components/landing-market-feed';
@@ -43,12 +44,12 @@ const steps = [
   {
     number: '01',
     title: 'Create an account',
-    description: 'Sign up with your details to open your MarketPilot workspace.',
+    description: 'Sign up with your details to open your workspace.',
   },
   {
     number: '02',
     title: 'Explore your account',
-    description: 'Review your balance and the tools available in your MarketPilot workspace.',
+    description: 'Review your balance and the tools available in your workspace.',
   },
   {
     number: '03',
@@ -71,9 +72,9 @@ export function MarketPilotLandingPage() {
     <main className="mp-home">
       <header className="mp-header">
         <div className="mp-container mp-nav">
-          <a className="mp-brand" href="/" aria-label="MarketPilot home">
+          <a className="mp-brand" href="/" aria-label="Home">
             <span className="mp-brand-mark"><Activity size={19} strokeWidth={2.5} /></span>
-            <span>MarketPilot</span>
+            <span><BrandName /></span>
           </a>
           <nav className="mp-nav-links" aria-label="Main navigation">
             <a href="#features">Features</a>
@@ -102,16 +103,16 @@ export function MarketPilotLandingPage() {
               <Play size={15} fill="currentColor" /> Explore markets
             </a>
           </div>
-          <div className="mp-trust-row" aria-label="MarketPilot features">
+          <div className="mp-trust-row" aria-label="Platform features">
             <span><Check size={14} /> Live market data</span>
             <span><Check size={14} /> $10,000 account balance</span>
             <span><Check size={14} /> Flexible contracts</span>
           </div>
         </div>
-        <div className="mp-preview-card" aria-label="MarketPilot workspace preview">
+        <div className="mp-preview-card" aria-label="Workspace preview">
           <div className="mp-preview-top">
             <div className="mp-window-dots" aria-hidden="true"><i /><i /><i /></div>
-            <span className="mp-preview-label">MARKETPILOT · MARKET VIEW</span>
+            <span className="mp-preview-label"><BrandName /> · MARKET VIEW</span>
             <span className="mp-sim-badge"><span /> MARKETS</span>
           </div>
           <div className="mp-preview-body">
@@ -182,10 +183,10 @@ export function MarketPilotLandingPage() {
         </div>
       </section>
 
-      <section className="mp-container mp-mobile-promo" aria-label="MarketPilot mobile and web access">
+      <section className="mp-container mp-mobile-promo" aria-label="Mobile and web access">
         <span className="mp-mobile-icon"><MonitorSmartphone size={22} /></span>
         <div className="mp-mobile-copy">
-          <span className="mp-section-eyebrow">MARKETPILOT, WHERE YOU ARE</span>
+          <span className="mp-section-eyebrow"><BrandName />, WHERE YOU ARE</span>
           <h2>Your trading companion, wherever you are.</h2>
           <div className="mp-mobile-badges"><span><Check size={12} /> Browser-based</span><span><Check size={12} /> Mobile-ready</span><span><Check size={12} /> Account access</span></div>
         </div>
@@ -194,12 +195,12 @@ export function MarketPilotLandingPage() {
 
       <footer className="mp-footer">
         <div className="mp-container mp-footer-inner">
-          <a className="mp-brand mp-footer-brand" href="/" aria-label="MarketPilot home">
+          <a className="mp-brand mp-footer-brand" href="/" aria-label="Home">
             <span className="mp-brand-mark"><Activity size={16} strokeWidth={2.5} /></span>
-            <span>MarketPilot</span>
+            <span><BrandName /></span>
           </a>
           <div className="mp-footer-links"><a href="/terms">Terms</a><a href="#features">Features</a><a href="#how-it-works">How it works</a></div>
-          <span className="mp-copyright">© 2026 MarketPilot</span>
+          <span className="mp-copyright">© 2026 <BrandName /></span>
         </div>
       </footer>
     </main>

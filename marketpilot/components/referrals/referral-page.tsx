@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { BadgeDollarSign, Check, Copy, Link2, Users, WalletCards } from 'lucide-react';
+import { useBrandName } from '@/components/brand-provider';
+import { adaptBrandError } from '@/lib/brand-name';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 
 type ReferralSummary = {
@@ -69,6 +71,7 @@ function compactDeposits(amount: number): string {
 }
 
 export function ReferralPage({ userId }: { userId: string | null }) {
+  const brandName = useBrandName();
   const [summary, setSummary] = useState<ReferralSummary | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -101,7 +104,7 @@ export function ReferralPage({ userId }: { userId: string | null }) {
       } catch (requestError) {
         if (active) {
           setError(requestError instanceof Error
-            ? requestError.message
+            ? adaptBrandError(requestError.message, brandName)
             : 'Your referral details could not be loaded.');
         }
       } finally {
@@ -123,7 +126,7 @@ export function ReferralPage({ userId }: { userId: string | null }) {
       window.removeEventListener('focus', refreshSummary);
       document.removeEventListener('visibilitychange', refreshSummary);
     };
-  }, [refresh, userId]);
+  }, [brandName, refresh, userId]);
 
   const referralLink = useMemo(() => {
     if (!summary || typeof window === 'undefined') return '';
@@ -133,7 +136,7 @@ export function ReferralPage({ userId }: { userId: string | null }) {
     return url.toString();
   }, [summary]);
 
-  const referralInviteText = 'Join me on MarketPilot and start trading today!';
+  const referralInviteText = `Join me on ${brandName} and start trading today!`;
   const referralInviteMessage = referralLink ? `${referralInviteText}\n\n${referralLink}` : '';
 
   const copyReferralLink = async () => {

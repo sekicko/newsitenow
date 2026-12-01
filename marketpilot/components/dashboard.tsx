@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import Image from 'next/image';
+import { useBrandName } from '@/components/brand-provider';
 import {
   Activity,
   BarChart3,
@@ -39,10 +40,16 @@ import {
   type TradeDurationUnit,
 } from '@/lib/market-data';
 import { scoreMarketSignal } from '@/lib/market-scanner';
+import { adaptBrandError } from '@/lib/brand-name';
 import { getSimulatedContractPayout, type PracticeTrade } from '@/lib/practice';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
 import type { User } from '@supabase/supabase-js';
 import type { WalletAccount, WalletBalances } from '@/lib/wallets';
+
+function userFacingError(error: unknown, fallback: string, brandName: string): string {
+  const message = error instanceof Error ? error.message : fallback;
+  return adaptBrandError(message, brandName);
+}
 
 const kindLabels: Record<PracticeKind, string> = {
   'over-under': 'Over / Under',
@@ -393,6 +400,7 @@ function TradeHistoryPanel({
 }
 
 export function MarketPilotDashboard() {
+  const brandName = useBrandName();
   const market = useMarketData();
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -585,7 +593,7 @@ export function MarketPilotDashboard() {
       } catch (error) {
         cashierBalanceRefreshesRef.current.delete(transaction.id);
         if (active && authUserIdRef.current === userId) {
-          setCashierError(error instanceof Error ? error.message : 'Real wallet balance could not be refreshed.');
+          setCashierError(userFacingError(error, 'Real wallet balance could not be refreshed.', brandName));
         }
       }
     };
@@ -739,9 +747,9 @@ export function MarketPilotDashboard() {
       requestInFlight = true;
       try {
         const { error } = await supabase.rpc('marketpilot_record_activity');
-        if (error) console.error('MarketPilot activity heartbeat failed.', error.message);
+        if (error) console.error('User activity heartbeat failed.', error.message);
       } catch (error) {
-        console.error('MarketPilot activity heartbeat failed.', error);
+        console.error('User activity heartbeat failed.', error);
       } finally {
         requestInFlight = false;
       }
@@ -850,7 +858,7 @@ export function MarketPilotDashboard() {
         setTrades(savedTrades.filter((trade): trade is PracticeTrade => trade !== null));
       } catch {
         if (!active) return;
-        setWalletError('Wallets are unavailable. Apply the MarketPilot wallet migration and reload.');
+        setWalletError('Wallets are unavailable. Apply the wallet migration and reload.');
         setWalletLoading(false);
       }
     };
@@ -889,7 +897,7 @@ export function MarketPilotDashboard() {
       setCashierError('');
     }).catch((error: unknown) => {
       if (!active) return;
-      setCashierError(error instanceof Error ? error.message : 'Cashier information could not be loaded.');
+      setCashierError(userFacingError(error, 'Cashier information could not be loaded.', brandName));
     }).finally(() => {
       if (active) setCashierTransactionsLoading(false);
     });
@@ -937,7 +945,7 @@ export function MarketPilotDashboard() {
       } catch (error) {
         if (active) {
           setCashierPaymentPhone('');
-          setCashierError(error instanceof Error ? error.message : 'Your account phone number could not be loaded.');
+          setCashierError(userFacingError(error, 'Your account phone number could not be loaded.', brandName));
         }
       } finally {
         if (active) setCashierPaymentPhoneLoading(false);
@@ -964,7 +972,7 @@ export function MarketPilotDashboard() {
         }
       }).catch((error: unknown) => {
         if (authUserIdRef.current === userId) {
-          setCashierError(error instanceof Error ? error.message : 'Transaction history could not be refreshed.');
+          setCashierError(userFacingError(error, 'Transaction history could not be refreshed.', brandName));
         }
       });
     }, hasPendingCashierDeposit ? 5_000 : 20_000);
@@ -1239,7 +1247,7 @@ export function MarketPilotDashboard() {
             const responseData: unknown = await response.json();
             if (!response.ok) {
               const errorMessage = isRecord(responseData) && typeof responseData.error === 'string'
-                ? responseData.error
+                ? adaptBrandError(responseData.error, brandName)
                 : 'The Real wallet trade could not be settled. It will retry automatically.';
               throw new Error(errorMessage);
             }
@@ -1283,7 +1291,7 @@ export function MarketPilotDashboard() {
             const responseData: unknown = await response.json();
             if (!response.ok) {
               const errorMessage = isRecord(responseData) && typeof responseData.error === 'string'
-                ? responseData.error
+                ? adaptBrandError(responseData.error, brandName)
                 : 'The Demo wallet trade could not be settled. It will retry automatically.';
               throw new Error(errorMessage);
             }
@@ -1433,11 +1441,11 @@ export function MarketPilotDashboard() {
             if (trade.accountType === activeWallet) setTradeActionError('');
           }
         } catch (error) {
-          console.error('MarketPilot trade settlement failed.', error);
+          console.error('Trade settlement failed.', error);
           if (authUserIdRef.current === userId && trade.accountType === activeWallet) {
             setTradeActionError(
               error instanceof Error
-                ? error.message
+                ? adaptBrandError(error.message, brandName)
                 : 'Trade settlement failed. It will retry automatically.',
             );
           }
@@ -1481,7 +1489,7 @@ export function MarketPilotDashboard() {
       setCashierMessage('Starter balance reset to $10,000.00.');
     } catch (error) {
       if (authUserIdRef.current === userId) {
-        setCashierError(error instanceof Error ? error.message : 'The Starter balance could not be reset.');
+        setCashierError(userFacingError(error, 'The Starter balance could not be reset.', brandName));
       }
     } finally {
       setCashierResetting(false);
@@ -1599,7 +1607,7 @@ export function MarketPilotDashboard() {
         setCashierError('The request was accepted, but transaction history could not be refreshed.');
       }
     } catch (error) {
-      setCashierError(error instanceof Error ? error.message : 'The payment request could not be completed.');
+      setCashierError(userFacingError(error, 'The payment request could not be completed.', brandName));
     } finally {
       setCashierPaymentBusy(false);
     }
@@ -1622,7 +1630,7 @@ export function MarketPilotDashboard() {
       }
     } catch (error) {
       if (authUserIdRef.current === userId) {
-        setSidebarError(error instanceof Error ? error.message : 'Sign out could not be completed.');
+        setSidebarError(userFacingError(error, 'Sign out could not be completed.', brandName));
       }
     } finally {
       setSigningOut(false);
@@ -1758,7 +1766,7 @@ export function MarketPilotDashboard() {
         };
         entryDigit = returnedEntryDigit;
         if (getMarketPilotTickDigit(entryTick) !== returnedEntryDigit) {
-          throw new Error('The saved entry digit does not match the MarketPilot tick digit.');
+          throw new Error('The saved entry digit does not match the displayed tick digit.');
         }
       } else {
         const rpc = getSupabaseBrowserClient();
@@ -1833,7 +1841,7 @@ export function MarketPilotDashboard() {
       return tradeId;
     } catch (error) {
       const errorMessage = error instanceof Error
-        ? error.message
+        ? adaptBrandError(error.message, brandName)
         : `The ${tradeAccount === 'real' ? 'Real' : 'Starter'} trade could not be opened.`;
       if (authUserIdRef.current === userId) {
         setTradeActionError(errorMessage);
@@ -2028,7 +2036,7 @@ export function MarketPilotDashboard() {
             row = {
               ...initialRows[index],
               status: 'unavailable',
-              detail: error instanceof Error ? error.message : 'Market scan failed',
+              detail: userFacingError(error, 'Market scan failed', brandName),
             };
           }
         }
@@ -2621,10 +2629,10 @@ export function MarketPilotDashboard() {
           >
             <Menu size={18} />
           </button>
-          <a className="brand-link" href="#" aria-label="MarketPilot dashboard">
+          <a className="brand-link" href="#" aria-label={`${brandName} dashboard`}>
             <span className="brand-mark"><Activity size={20} strokeWidth={2.2} /></span>
             <span className="brand-copy">
-              <strong>MarketPilot</strong>
+              <strong>{brandName}</strong>
             </span>
           </a>
         </div>
@@ -3460,6 +3468,7 @@ export function MarketPilotDashboard() {
 }
 
 function TradeRow({ trade, currency }: { trade: PracticeTrade; currency: string }) {
+  const brandName = useBrandName();
   const isOpen = trade.status === 'Open';
   const entryPrecision = precisionFromPip(trade.entryPipSize);
   const exitPrecision = precisionFromPip(trade.exitPipSize ?? trade.entryPipSize);
@@ -3469,7 +3478,7 @@ function TradeRow({ trade, currency }: { trade: PracticeTrade; currency: string 
       <div className="trade-info">
         <strong>{trade.symbol}<span>{trade.contractLabel}</span><span>{trade.accountType === 'demo' ? 'STARTER' : 'REAL'}</span></strong>
         <small>
-          {trade.duration}{trade.durationUnit} · Entry {trade.entryPrice.toFixed(entryPrecision)}{trade.accountType === 'real' ? trade.entryDigit : ''} · {trade.accountType === 'real' ? 'MarketPilot digit' : 'digit'} {trade.entryDigit} · {localTime(trade.entryEpoch)} UTC
+          {trade.duration}{trade.durationUnit} · Entry {trade.entryPrice.toFixed(entryPrecision)}{trade.accountType === 'real' ? trade.entryDigit : ''} · {trade.accountType === 'real' ? `${brandName} digit` : 'digit'} {trade.entryDigit} · {localTime(trade.entryEpoch)} UTC
         </small>
       </div>
       <div className="trade-result">
@@ -3484,7 +3493,7 @@ function TradeRow({ trade, currency }: { trade: PracticeTrade; currency: string 
               {(trade.profit ?? 0) > 0 ? '+' : ''}{(trade.profit ?? 0).toFixed(2)} {currency}
             </strong>
             <small>
-              Market exit {trade.exitPrice?.toFixed(exitPrecision) ?? '—'}{trade.accountType === 'real' && trade.exitDigit !== undefined ? trade.exitDigit : ''} · {trade.accountType === 'real' ? 'MarketPilot digit' : 'digit'} {trade.exitDigit ?? '—'} · {trade.exitEpoch ? `${localTime(trade.exitEpoch)} UTC` : ''}
+              Market exit {trade.exitPrice?.toFixed(exitPrecision) ?? '—'}{trade.accountType === 'real' && trade.exitDigit !== undefined ? trade.exitDigit : ''} · {trade.accountType === 'real' ? `${brandName} digit` : 'digit'} {trade.exitDigit ?? '—'} · {trade.exitEpoch ? `${localTime(trade.exitEpoch)} UTC` : ''}
             </small>
           </>
         )}
