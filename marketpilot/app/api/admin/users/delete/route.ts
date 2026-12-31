@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { isSameOriginRequest } from '@/lib/request-origin';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isMarketPilotAdmin } from '@/lib/supabase/marketpilot-admin-access';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,12 +36,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Sign in as an administrator to delete an account.' }, { status: 401 });
   }
 
-  const { data: isAdmin, error: roleError } = await supabase.rpc('marketpilot_is_admin');
-  if (roleError) {
-    console.error('Could not verify admin access for account deletion.', roleError.message);
+  let isAdmin: boolean;
+  try {
+    isAdmin = await isMarketPilotAdmin(supabase, user);
+  } catch (error) {
+    console.error('Could not verify admin access for account deletion.', error);
     return NextResponse.json({ error: 'Administrator access could not be verified.' }, { status: 503 });
   }
-  if (isAdmin !== true) {
+  if (!isAdmin) {
     return NextResponse.json({ error: 'Only administrators can delete accounts.' }, { status: 403 });
   }
 

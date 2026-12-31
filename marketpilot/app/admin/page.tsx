@@ -5,6 +5,7 @@ import {
   type AdminDashboardData,
   type AdminPaymentTransaction,
 } from '@/components/admin/admin-dashboard';
+import { isMarketPilotAdmin } from '@/lib/supabase/marketpilot-admin-access';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -183,9 +184,7 @@ export default async function AdminPage() {
   }
   if (!user) redirect('/');
 
-  const { data: isAdmin, error: roleError } = await supabase.rpc('marketpilot_is_admin');
-  if (roleError) throw new Error(`Could not verify administrator access: ${roleError.message}`);
-  if (!isAdmin) redirect('/');
+  if (!(await isMarketPilotAdmin(supabase, user))) redirect('/');
 
   const [
     statsResult,

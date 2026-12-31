@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { MarketPilotDashboard } from '@/components/dashboard';
 import { MarketPilotLandingPage } from '@/components/landing-page';
+import { isMarketPilotAdmin } from '@/lib/supabase/marketpilot-admin-access';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export default async function HomePage() {
@@ -17,12 +18,7 @@ export default async function HomePage() {
 
     if (user) {
       isAuthenticated = true;
-      const { data: isAdmin, error: roleError } = await supabase.rpc('marketpilot_is_admin');
-      if (roleError) {
-        console.error('Could not verify administrator access for the home-page redirect.', roleError.message);
-      } else if (isAdmin) {
-        redirect('/admin');
-      }
+      if (await isMarketPilotAdmin(supabase, user)) redirect('/admin');
     }
   }
 
