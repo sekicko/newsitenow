@@ -5,6 +5,23 @@ type Json = string | number | boolean | null | { [key: string]: Json | undefined
 export type PaymentAdminDatabase = {
   public: {
     Tables: {
+      marketpilot_admins: {
+        Row: {
+          id: number;
+          user_id: string | null;
+          email: string | null;
+        };
+        Insert: {
+          id?: number;
+          user_id?: string | null;
+          email?: string | null;
+        };
+        Update: {
+          user_id?: string | null;
+          email?: string | null;
+        };
+        Relationships: [];
+      };
       marketpilot_transactions: {
         Row: {
           id: string;
