@@ -18,7 +18,7 @@ The dashboard connects directly from the browser to Deriv's public market-data W
 
 Charts and Demo trade settlements use Deriv market prices. No contract is submitted to Deriv or another broker. Demo trades and Real-wallet simulated contracts debit the selected wallet at the displayed Deriv tick. Tick-duration contracts settle at the exact duration-th subsequent live Deriv tick; timed Rise/Fall contracts expire after the selected number of seconds or minutes and settle at the first subsequent Deriv tick at or after that expiry. Real trades use a stable pseudo-random digit derived from each tick's symbol, timestamp, quote, and precision; this keeps the same tick digit consistent across the browser and server. The added digit is not supplied by Deriv. The server verifies the exact expiry tick against Deriv history before settling. This is not actual broker execution, and Real-wallet stakes can be lost.
 
-The market picker supports ten Deriv volatility indices (`R_10`, `R_25`, `R_50`, `R_75`, `R_100`, `1HZ10V`, `1HZ25V`, `1HZ50V`, `1HZ75V`, and `1HZ100V`) when they are available from the active-symbol response. The TradingView Lightweight Charts view can switch between an area line and candlesticks. Its 1m, 5m, 15m, 30m, and 1h controls select the history window and candle granularity. The default interval is 1m.
+The market picker supports ten Deriv volatility indices (`R_10`, `R_25`, `R_50`, `R_75`, `R_100`, `1HZ10V`, `1HZ25V`, `1HZ50V`, `1HZ75V`, and `1HZ100V`) when they are available from the active-symbol response. The TradingView Lightweight Charts view defaults to candlesticks and can switch to an area line. Its 1m, 5m, 15m, 30m, and 1h controls select the history window and candle granularity. The default interval is 1m.
 
 ## Account setup
 
