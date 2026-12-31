@@ -18,8 +18,11 @@ export default async function HomePage() {
     if (user) {
       isAuthenticated = true;
       const { data: isAdmin, error: roleError } = await supabase.rpc('marketpilot_is_admin');
-      if (roleError) throw new Error(`Could not verify administrator access: ${roleError.message}`);
-      if (isAdmin) redirect('/admin');
+      if (roleError) {
+        console.error('Could not verify administrator access for the home-page redirect.', roleError.message);
+      } else if (isAdmin) {
+        redirect('/admin');
+      }
     }
   }
 
