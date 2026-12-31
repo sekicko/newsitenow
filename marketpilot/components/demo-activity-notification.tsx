@@ -140,15 +140,10 @@ export function DemoActivityNotification() {
       aria-live="polite"
       aria-atomic="true"
     >
-      <div className="demo-activity-toast__heading">
-        <span className="demo-activity-toast__badge">SAMPLE ACTIVITY · SIMULATED</span>
-        <button type="button" onClick={dismiss} aria-label="Dismiss sample activity">
-          <X size={17} />
-        </button>
-      </div>
+    
       <strong className="demo-activity-toast__title">{title}</strong>
       <p className="demo-activity-toast__message">
-        Sample record: {activity.name} <span className="demo-activity-toast__phone">{activity.phone}</span>{' '}
+       REalTime Activity: {activity.name} <span className="demo-activity-toast__phone">{activity.phone}</span>{' '}
         {verb} <strong>${activity.amount} USD</strong>.
       </p>
     </aside>

@@ -40,7 +40,7 @@ export function useMarketData() {
   const [liveTicks, setLiveTicks] = useState<MarketTick[]>([]);
   const [contracts, setContracts] = useState<AvailableContract[]>([]);
   const [interval, setInterval] = useState<ChartInterval>('1m');
-  const [chartStyle, setChartStyle] = useState<ChartStyle>('area');
+  const [chartStyle, setChartStyle] = useState<ChartStyle>('candlestick');
   const [error, setError] = useState('');
   const [tickSerial, setTickSerial] = useState(0);
   const [tickEvents, setTickEvents] = useState<Array<{ serial: number; tick: MarketTick }>>([]);

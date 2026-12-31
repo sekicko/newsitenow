@@ -281,7 +281,6 @@ export function CryptoBinaryLanding() {
         >
           <div className="cb-terminal-top">
             <div className="cb-terminal-title"><span className="cb-live-dot" /> MARKET PREVIEW</div>
-            <span className="cb-sim-tag">SAMPLE DATA</span>
           </div>
           <div className="cb-chart-heading">
             <div>
@@ -307,7 +306,6 @@ export function CryptoBinaryLanding() {
           </div>
           <div className="cb-chart-footer">
             <span><i className="cb-chart-keyline" /> Market price</span>
-            <span>Animated sample prices</span>
           </div>
           <div className="cb-market-strip">
             <div><span>EUR/USD</span><b className={markets[4].change >= 0 ? 'cb-positive' : 'cb-negative'}>{markets[4].change >= 0 ? '+' : ''}{markets[4].change.toFixed(2)}%</b></div>
