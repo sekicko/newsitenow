@@ -439,14 +439,17 @@ function AuthModal({
         },
       });
       if (error) {
+        console.error('[signup] Supabase signUp failed', {
+          message: error.message,
+          code: error.code ?? null,
+          details: 'details' in error ? error.details : null,
+        });
         const message = error.message.toLowerCase();
         if (message.includes('already registered') || message.includes('already exists') || message.includes('user already')) {
           throw new Error('An account with this email already exists. Log in or use Forgot password.');
         }
         if (message.includes('database error saving new user')) {
-          throw new Error(
-            'Account creation failed in Supabase. Check the signup migrations and whether this email, phone number, or username is already in use.',
-          );
+          throw new Error('Supabase could not save the signup profile. Check the Supabase Postgres logs for the signup trigger error.');
         }
         throw error;
       }
